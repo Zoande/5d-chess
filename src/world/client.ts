@@ -381,7 +381,6 @@ dialog.addEventListener('close',()=>{
   if(performing)closeWhenIdle={action:close,station}
   else void action(close,{station}).catch(()=>{})
 })
-host.querySelector<HTMLButtonElement>('[data-city-camera]')!.onclick=()=>stage?.toggleCamera()
 document.addEventListener('keydown',event=>{
   if(closed||puzzleDialog.open)return
   if(event.key==='Escape'){
