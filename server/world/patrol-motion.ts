@@ -1,13 +1,13 @@
 import {at,civicRoom,design,entrances,levelOf,stair,threshold} from '../../src/world/civic-venues.ts'
-import {CITY,CITY_PORTALS,PLAN,groundZone,localSite,site,walkable,worldMove,type WorldZone} from '../../src/world/model.ts'
+import {CITY,CITY_PORTALS,LIFT,PLAN,floorHeight,groundZone,localSite,site,walkable,worldMove,type LiftRide,type WorldZone} from '../../src/world/model.ts'
 import {findPath} from '../../src/world/city-navigation.ts'
 import {cityRoute} from './navigation.ts'
-import {guestFloor,resortWalkable} from '../../src/world/resort.ts'
+import {HOTEL_LIFT,guestFloor,resortWalkable} from '../../src/world/resort.ts'
 import {residentialAt,residentialSite,residentialStep,type ResidentialView} from '../../src/world/residential.ts'
 import type {Vehicle} from '../../src/world/traffic.ts'
 
 type Point={x:number;z:number}
-type Actor=Point&{zone:string}
+type Actor=Point&{zone:string;lift?:LiftRide}
 type State={keys:string[];caveOpen?:boolean;residential?:ResidentialView;vehicles?:readonly Vehicle[]}
 type Route={from:string;to:string;points:Point[];replan:number}
 const routes=new WeakMap<Actor,Route>()
@@ -41,6 +41,7 @@ function transition(from:Actor,to:Actor):Point[]{
     const up=levelOf(to.zone)>levelOf(from.zone),a=up?stair.up:stair.down,b=up?stair.down:stair.up
     return [at('station',a,stair.start-.38),at('station',a,2.9),at('station',b,2.9),at('station',b,stair.start-.38)]
   }
+  if(from.zone==='casino')return thresholdPath('casino',false)!
   if(to.zone==='casino'&&from.zone==='city')return thresholdPath('hotel',true)!
   if(to.zone==='casino'&&from.zone==='hotel')return thresholdPath('casino',true)!
   if(from.zone!=='city')return thresholdPath(from.zone,false)??[]
@@ -54,8 +55,8 @@ export function patrolSpawn(target:Actor,index:number):Actor{
     return {...entrances[room],zone:'city'}
   }
   const z=target.zone as WorldZone
-  if(residentialAt(z)||guestFloor(z)||z.startsWith('floor:')){
-    const entrance=thresholdPath(z,true)?.[0]
+  if(residentialAt(z)||guestFloor(z)||z.startsWith('floor:')||CITY_PORTALS.some(p=>p.to===z)||z==='casino'){
+    const entrance=thresholdPath(z==='casino'?'hotel':z,true)?.[0]
     if(entrance)return patrolSpawn({...entrance,zone:'city'},index)
   }
   // Spawn in traversable space. Never start an officer inside a wall.
@@ -68,7 +69,24 @@ export function patrolSpawn(target:Actor,index:number):Actor{
   return {x:CITY.x,z:CITY.z,zone:'city'}
 }
 export function walkPatrol(actor:Actor,target:Actor,stride:number,state:State,now:number){
+  if(actor.lift){
+    if(now<actor.lift.ends)return
+    actor.zone=actor.lift.to;delete actor.lift;routes.delete(actor)
+  }
   if(stride<=0)return
+  // A patrol has to reach the shaft and spend the ride in the cabin, just like a guest.
+  const from=actor.zone as WorldZone,to=target.zone as WorldZone
+  const exchange=(z:string)=>z==='exchange'||z.startsWith('floor:')
+  const hotel=(z:string)=>z==='hotel'||guestFloor(z)
+  const destination=from!==to&&(exchange(from)&&(exchange(to)||from!=='exchange')?(exchange(to)?to:'exchange'):
+    hotel(from)&&(hotel(to)||guestFloor(from))?(hotel(to)?to:'hotel'):undefined)
+  if(destination){
+    const lift=exchange(from)?LIFT:HOTEL_LIFT,door=site(from,lift.x,lift.z)
+    if(distance(actor,door)>.17){walkPatrol(actor,{...door,zone:from},stride,state,now);return}
+    const travel=1250+Math.min(4800,Math.abs(floorHeight(destination)-floorHeight(from))*9)
+    actor.lift={to:destination,started:now,ends:now+travel}
+    return
+  }
   let route=routes.get(actor)
   while(route?.points.length&&distance(actor,route.points[0])<.14)route.points.shift()
   // A descending officer crosses the floor boundary before reaching the landing.

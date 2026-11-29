@@ -39,8 +39,11 @@ export const alias=(cell:number)=>'Inmate '+String(cell).padStart(2,'0')
 export {entrances,origins,venue,venueWalk,cellPosition,type Venue} from './civic-venues.ts'
 export interface BailListing {id:string;name:string;reason:string;ends:number|null;price:number|null}
 export interface CustodyView {cell:number;name:string;ends:number|null;noRelease:boolean;x:number;z:number;yaw:number}
-export interface Contact {height?:number;distance?:number;inSight?:boolean;id:string;label:string;x:number;z:number;zone:string;hp?:number;kind:'officer'|'dog'|'helicopter'|'resident'|'player'}
+export type ShotPoint={x:number;y:number;z:number}
+export type ShotEvent={id:string;at:number;zone:string;source:string;weapon:WeaponId|'stun';from:ShotPoint;to:ShotPoint;impact:'air'|'surface'|'hit'|'down';target?:string;damage?:number}
+export interface Contact {maxHp?:number;lift?:import('./model.ts').LiftRide;height?:number;distance?:number;inSight?:boolean;id:string;label:string;x:number;z:number;zone:string;hp?:number;kind:'officer'|'dog'|'helicopter'|'resident'|'player'}
 export interface ArcadeView {
+  shots?:ShotEvent[];capture?:{officer:string;progress:number}
   bite?:Bite
   sequence:number;slots:(Stack|null)[];hp:number;stars:number;remaining:number;contacts:Contact[]
   magazines?:Partial<Record<WeaponId,Magazine>>;lastShot?:number;lastHit?:boolean

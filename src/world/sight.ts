@@ -1,5 +1,6 @@
 // Arcade visibility is measured in city coordinates. A room label supplies an
 // actor's elevation, while architecture and door positions determine occlusion.
+import type {ShotPoint} from './arcade.ts'
 import {counterInterior} from './storefronts.ts'
 import {buildings,FLOOR_HEIGHT,FLOOR_LIST,localSite,PLAN,publicWall,groundZone,walkingHeight,type WorldZone} from './model.ts'
 import {doorLeaves,footprint,front,origins,rise,stair,shopCases,type Venue} from './civic-venues.ts'
@@ -50,7 +51,11 @@ const hotelBays=[...ROOMS,...venues]
 const tallProps=STREET_PROPS.filter(p=>['lamp','tree','sign','notice','bus'].includes(p.kind))
 export function clearSight(a:Actor,b:Actor,state:Scene,now:number){
   if(a.zone==='private'||b.zone==='private')return false
-  const dx=b.x-a.x,dz=b.z-a.z,base=actorHeight(a)+1.32,dy=actorHeight(b)+1.32-base
+  return !firstObstruction({...a,y:actorHeight(a)+1.32},{...b,y:actorHeight(b)+1.32},state,now)
+}
+
+export function firstObstruction(a:ShotPoint,b:ShotPoint,state:Scene,now:number):ShotPoint|undefined{
+  const dx=b.x-a.x,dz=b.z-a.z,base=a.y,dy=b.y-base
   const intersects=(x:number,z:number,w:number,d:number)=>
     Math.abs((a.x+b.x)/2-x)<=w+Math.abs(dx)/2&&Math.abs((a.z+b.z)/2-z)<=d+Math.abs(dz)/2
   const homes=BUILDINGS.filter(h=>intersects(h.x,h.z,12,10))
@@ -65,36 +70,36 @@ export function clearSight(a:Actor,b:Actor,state:Scene,now:number){
     const t=i/steps,x=a.x+dx*t,z=a.z+dz*t,y=base+dy*t
     for(const id of rooms){
       const p=PLAN[id],u=x-p.x,v=z-p.z
-      if(id==='hotel'&&resortBlock(u,y,v,state.keys))return false
+      if(id==='hotel'&&resortBlock(u,y,v,state.keys))return {x,y,z}
       const height=id==='exchange'?(FLOOR_LIST.length+1)*FLOOR_HEIGHT:id==='kfc'?3.85:5.9
       if(y<0||y>height+.12)continue
-      if(publicWall(id,u,v,.12,y>2.8))return false
+      if(publicWall(id,u,v,.12,y>2.8))return {x,y,z}
       if(Math.abs(u)<p.width&&v>p.back&&v<p.front){
-        if(Math.abs(y-height)<.12||id==='exchange'&&y>3&&Math.abs(y-Math.round(y/FLOOR_HEIGHT)*FLOOR_HEIGHT)<.13)return false
-        if(id==='kfc'&&(Math.abs(u-3.32)<.1&&v< -3.17||Math.abs(v+3.17)<.10&&u>3.15&&Math.abs(u-4.75)>.66))return false
+        if(Math.abs(y-height)<.12||id==='exchange'&&y>3&&Math.abs(y-Math.round(y/FLOOR_HEIGHT)*FLOOR_HEIGHT)<.13)return {x,y,z}
+        if(id==='kfc'&&(Math.abs(u-3.32)<.1&&v< -3.17||Math.abs(v+3.17)<.10&&u>3.15&&Math.abs(u-4.75)>.66))return {x,y,z}
       }
     }
-    if(civic.some(id=>civicBlock(id,x-origins[id].x,y,z-origins[id].z)))return false
-    if(homes.some(h=>residentialOccludes(h,(x-h.x)*h.facing,y,(z-h.z)*h.facing,state.residential,now)))return false
-    if(blocks.some(p=>counterInterior(p,x,z,y,0)))return false
-    if(cars.some(v=>y>=0&&y<FLEET[v.kind].height&&vehicleContains({x,z},v,0)))return false
+    if(civic.some(id=>civicBlock(id,x-origins[id].x,y,z-origins[id].z)))return {x,y,z}
+    if(homes.some(h=>residentialOccludes(h,(x-h.x)*h.facing,y,(z-h.z)*h.facing,state.residential,now)))return {x,y,z}
+    if(blocks.some(p=>counterInterior(p,x,z,y,0)))return {x,y,z}
+    if(cars.some(v=>y>=0&&y<FLEET[v.kind].height&&vehicleContains({x,z},v,0)))return {x,y,z}
     for(const p of props){
       const u=x-p.x,v=z-p.z
       if(p.kind==='bus'){
         const dx=u*Math.cos(p.yaw)-v*Math.sin(p.yaw),dz=v*Math.cos(p.yaw)+u*Math.sin(p.yaw)
-        if(Math.abs(dx)<1.19&&Math.abs(dz-.54)<.035&&y<2.06&&y>.40)return false
-      }else if(y>=0&&y<(p.kind==='tree'||p.kind==='lamp'?3.5:1.84)&&Math.hypot(u,v)<(p.kind==='tree'?.18:.04))return false
+        if(Math.abs(dx)<1.19&&Math.abs(dz-.54)<.035&&y<2.06&&y>.40)return {x,y,z}
+      }else if(y>=0&&y<(p.kind==='tree'||p.kind==='lamp'?3.5:1.84)&&Math.hypot(u,v)<(p.kind==='tree'?.18:.04))return {x,y,z}
     }
-    if(Math.hypot(x,z)<.68&&y<3.8)return false
+    if(Math.hypot(x,z)<.68&&y<3.8)return {x,y,z}
+    if(y<0&&urbanGround(x,z))return {x,y,z}
     const outsideCity=!urbanGround(x,z)
     if(outsideCity){
       const zone=groundZone(x,z)
       if(zone==='cave'||zone==='oasis'){
         const local=localSite(zone,x,z),bed=walkingHeight(zone,x,z)
-        if(zone==='cave'&&state.caveOpen===false||y<bed||y<0&&y>bed+3.4||Math.abs(local.x)>2.2&&y<0)return false
-      }else if(y<terrainHeight(x,z))return false
+        if(zone==='cave'&&state.caveOpen===false||y<bed||y<0&&y>bed+3.4||Math.abs(local.x)>2.2&&y<0)return {x,y,z}
+      }else if(y<terrainHeight(x,z))return {x,y,z}
     }
-    if(y>=0&&y<2.7&&townFixture(x,z)||outsideCity&&treeObstacle(x,z)&&y<terrainHeight(x,z)+3.5)return false
+    if(y>=0&&y<2.7&&townFixture(x,z)||outsideCity&&treeObstacle(x,z)&&y<terrainHeight(x,z)+3.5)return {x,y,z}
   }
-  return true
 }

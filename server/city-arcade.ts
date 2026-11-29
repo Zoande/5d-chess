@@ -1,10 +1,11 @@
+import {aimVector,traceShot} from './world/shot.ts'
 import {STEP_MS} from './world/clock.ts'
 import {patrolSpawn,walkPatrol} from './world/patrol-motion.ts'
 import {deskFurniture,at,insideDoor,venue} from '../src/world/civic-venues.ts'
 import {randomUUID} from 'node:crypto'
 import type {ChessStore,UnitOfWork} from './storage.ts'
-import {CLEAR_MINUTES,MAX_HP,WEAPONS,isWeapon,type ArcadeView,type Contact,type Stack,type Item} from '../src/world/arcade.ts'
-import {actorDistance,clearSight} from '../src/world/sight.ts'
+import {CLEAR_MINUTES,MAX_HP,WEAPONS,isWeapon,type ShotEvent,type ArcadeView,type Contact,type Stack,type Item} from '../src/world/arcade.ts'
+import {actorDistance,actorHeight,clearSight} from '../src/world/sight.ts'
 import type {Vehicle} from '../src/world/traffic.ts'
 import type {ResidentialView} from '../src/world/residential.ts'
 import {near,localSite,site,riderHeight,type WorldPlayer} from '../src/world/model.ts'
@@ -23,7 +24,13 @@ type Located={x:number;z:number;zone:string}
 type Drop=Located&{id:string;items:Stack[]}
 type NpcHealth={hp:number;returns:number}
 type Scene={front?:typeof STOREFRONTS[number];residential?:ResidentialView;vehicles?:readonly Vehicle[];caveOpen?:boolean;world:string;shard:number;me:WorldPlayer;players:WorldPlayer[];residents:(Located&{id:string;name:string})[];keys:string[];drawer?:string;bank:boolean;shop:boolean}
-type Search={id:string;world:string;units:Contact[];cursor:number;lastKnown:Located;last:number;arrived:number;raidAt:number;raidTarget?:Located;dogAt:number;dogWarningUntil?:number;searched:string[];warning:string}
+const npcMax=(c:Contact)=>c.kind==='officer'&&c.id.startsWith('patrol-')?140:MAX_HP
+function npcHp(c:Contact,saved:NpcHealth|undefined,now:number){
+  if(!saved)return npcMax(c)
+  if(saved.returns)return saved.returns>now?0:npcMax(c)
+  return saved.hp
+}
+type Search={capture?:{id:string;zone:string;ms:number};returned:Set<string>;stagger:Map<string,number>;lastFire:number;nextPulse:number;lastSeen:number;id:string;world:string;units:Contact[];cursor:number;lastKnown:Located;last:number;arrived:number;raidAt:number;raidTarget?:Located;dogAt:number;dogWarningUntil?:number;searched:string[];warning:string}
 const longestRange=Math.max(...Object.values(WEAPONS).map(w=>w.range))
 const searchSites=[
   ...UNITS.map(unit=>{
@@ -38,7 +45,7 @@ const searchSites=[
       inside:(me:WorldPlayer)=>{const p=localSite(me.zone,me.x,me.z);return roomAt(me.zone,p.x,p.z)?.id===room.id}}
   }),
 ]
-export const RULES={notice:4500,sight:[0,12,15,18,22,30],officers:[0,1,2,3,4,5],speed:[0,1.6,1.9,2.2,2.5,2.7],dogRange:7,dogCooldown:18000,dogNotice:2400,raidDelay:12000}
+export const RULES={notice:4500,sight:[0,12,15,18,22,30],officers:[0,1,2,3,4,5],speed:[0,1.6,1.9,2.2,2.5,2.7],dogRange:7,dogCooldown:18000,dogNotice:2400,raidDelay:12000,cuffTime:1550,contactRange:1.18,returnAfter:45000}
 function advance(p:Pack,by:number){
   if(p.stars===5)return
   p.stars=Math.min(5,p.stars+by)
@@ -50,6 +57,11 @@ export class CityArcade {
   private elapsed=new Map<string,number>()
   private hitPoints=new Map<string,number>()
   private healthAt=-Infinity
+  private shots=new Map<string,ShotEvent[]>()
+  private record(world:string,shot:ShotEvent){
+    const recent=(this.shots.get(world)??[]).filter(s=>s.at>=shot.at-1600)
+    this.shots.set(world,[...recent.slice(-63),shot])
+  }
   private tracked=new Map<string,{scene:Scene;stars:number}>()
   private searches=new Map<string,Search>()
   constructor(store:ChessStore){
@@ -68,7 +80,8 @@ export class CityArcade {
     })
     for(const shard of (store.metadataValue('dropDistricts')??[]) as number[])this.retire(shard)
   }
-  retire(shard:number){
+  retire(shard:number,world?:string){
+    if(world)this.shots.delete(world)
     if(shard===1)return
     const key='cityDrops:'+shard
     if(!this.store.metadataValue(key))return
@@ -129,19 +142,18 @@ export class CityArcade {
     const a=tx.users.get(s.me.name)!,p=pack(a)
     const drawer=p.drawers[unit.id]
     if(drawer?.some(i=>isWeapon(i.item))){p.drawers[unit.id]=drawer.filter(i=>!isWeapon(i.item));p.sequence++}
-    if(s.me.zone===unit.target.zone&&unit.inside(s.me)){
-      if(p.slots.some(i=>isWeapon(i?.item))){p.slots=p.slots.map(i=>isWeapon(i?.item)?null:i);p.sequence++}
-    }
+
   }
   private pursue(s:Scene,stars:number,now:number){
     const me=s.me
     if(!stars){this.searches.delete(me.name);return}
     let search=this.searches.get(me.name)
     if(!search){
-      search={id:randomUUID(),world:s.world,units:[],cursor:0,lastKnown:{x:me.x,z:me.z,zone:me.zone},last:now,arrived:now,raidAt:now,dogAt:now-RULES.dogCooldown,searched:[],warning:'Meridian patrol is searching'}
+      search={returned:new Set(),stagger:new Map(),lastFire:this.store.cityPack(me.name)?.lastShot??-Infinity,nextPulse:now+RULES.notice,lastSeen:now,id:randomUUID(),world:s.world,units:[],cursor:0,lastKnown:{x:me.x,z:me.z,zone:me.zone},last:now,arrived:now,raidAt:now,dogAt:now-RULES.dogCooldown,searched:[],warning:'Meridian patrol is searching'}
       this.searches.set(me.name,search)
     }
     search.world=s.world
+    if(now-search.last>STEP_MS*3)delete search.capture
     const dt=Math.max(0,Math.min(STEP_MS/1000,(now-search.last)/1000));search.last=now
     const residence=residentialAt(me.zone)
     const local=guestFloor(me.zone)?localSite(me.zone,me.x,me.z):undefined
@@ -156,42 +168,68 @@ export class CityArcade {
       this.store.transaction(tx=>this.sweep(tx,s,stars,search!,now))
       search.raidAt=now
     }
-    let caught=false,tracking=false
+    let nearest:Contact|undefined,nearestDistance=Infinity,tracking=false
     const health=this.store.metadataValue('npc:'+s.shard) as Record<string,NpcHealth>|undefined
+    const position={...me,height:riderHeight(me,now)}
+    const recentFire=now-search.lastFire<6500
     for(const [i,o] of search.units.entries()){
-      if(!canEnter||(health?.[o.id]?.returns??0)>now)continue
-      if(i===search.units.length-1&&search.raidTarget&&now-search.raidAt<5000){
-        walkPatrol(o,search.raidTarget,RULES.speed[stars]*dt,s,now);continue
+      if(!npcHp(o,health?.[o.id],now)){search.returned.add(o.id);continue}
+      if(search.returned.delete(o.id)){
+        delete o.lift;Object.assign(o,patrolSpawn(search.lastKnown,i))
       }
-      if(now-search.arrived<RULES.notice)continue
-      const distance=Math.hypot(o.x-me.x,o.z-me.z)
-      const visible=distance<=RULES.sight[stars]&&clearSight(o,me,s,now)
-      const spotted=visible||stars===5&&me.zone==='city'
-      if(spotted){search.lastKnown={x:me.x,z:me.z,zone:me.zone};tracking=true}
-      const phase=(now-search.arrived)/4500+i
-      const goal=spotted?me:o.zone!==search.lastKnown.zone?search.lastKnown:{x:search.lastKnown.x+4*Math.cos(phase),z:search.lastKnown.z+4*Math.sin(phase)}
-      walkPatrol(o,{...goal,zone:spotted?me.zone:search.lastKnown.zone},RULES.speed[stars]*dt,s,now)
-      if(distance<1.15&&visible)caught=true
-    }
-    if(!search.searched.length||now-search.raidAt>5000)search.warning=tracking?'Meridian patrol in pursuit':'Meridian patrol is searching'
-    if(stars===5){
-      const lead=search.units[0],d=Math.hypot(lead.x-me.x,lead.z-me.z)
-      if(d<=RULES.dogRange&&clearSight(lead,me,s,now)&&now-search.dogAt>=RULES.dogCooldown){
-        search.dogAt=now;search.dogWarningUntil=now+RULES.dogNotice
+      if(now-search.arrived<RULES.notice||now<(search.stagger.get(o.id)??0))continue
+      const distance=actorDistance(o,position)
+      const visible=canEnter&&!o.lift&&distance<=RULES.sight[stars]&&clearSight(o,position,s,now)
+      if(visible){
+        search.lastSeen=now;tracking=true
+        search.lastKnown={x:me.x,z:me.z,zone:me.lift?.to??me.zone}
+      }else if(stars===5&&!me.lift&&me.zone==='city'&&o.zone==='city'&&distance<30){
+        search.lastKnown={x:me.x,z:me.z,zone:me.zone}
       }
-      if(search.dogWarningUntil!==undefined){
-        if(now<search.dogWarningUntil){
-          search.warning='Dog team approaching — move away!';caught=false
-        }else{
-          if(now-search.dogWarningUntil<1500&&d<2.8&&clearSight(lead,me,s,now))caught=true
-          search.warning='Helicopter tracking the area';delete search.dogWarningUntil
+      const last=search.lastKnown
+      // Officers converge on the report, then fan out around the last sighting.
+      let goal=last
+      if(!visible&&now-search.lastSeen>2200&&o.zone===last.zone&&Math.hypot(o.x-last.x,o.z-last.z)<6){
+        const angle=i*2.4+Math.floor((now-search.lastSeen)/3800)*1.25
+        goal={x:last.x+3.4*Math.cos(angle),z:last.z+3.4*Math.sin(angle),zone:last.zone}
+      }
+      if(!visible&&i===search.units.length-1&&search.raidTarget&&now-search.raidAt<5000)goal=search.raidTarget
+      if(visible&&!me.lift&&!o.lift&&o.zone===me.zone){
+        const incumbent=search.capture?.id
+        if(distance<RULES.contactRange&&Math.abs(actorHeight(o)-position.height)<.55&&
+          (!nearest||o.id===incumbent||nearest.id!==incumbent&&distance<nearestDistance)){
+          nearest=o;nearestDistance=distance
+        }
+        if(stars>=3&&recentFire&&distance>2.4&&distance<10&&now>=search.nextPulse){
+          const target:Contact={...position,id:'player:'+me.name,label:me.name,kind:'player'}
+          const {shot}=traceShot(o.id,o,0,'stun',undefined,target,[target],s,now)
+          if(shot.target){
+            shot.damage=this.store.transaction(tx=>{
+              const p=pack(tx.users.get(me.name)!),damage=Math.max(0,Math.min(9,p.hp-1))
+              p.hp-=damage;return damage
+            })
+            this.hitPoints.delete(me.name)
+          }
+          this.record(s.world,shot);search.nextPulse=now+2200
         }
       }
+      if(nearest!==o)walkPatrol(o,goal,RULES.speed[stars]*dt,s,now)
     }
-    if(caught){
+    if(!search.searched.length||now-search.raidAt>5000)search.warning=tracking?'Patrol has visual contact':'Searching the last reported area'
+    const lead=search.units.find(o=>npcHp(o,health?.[o.id],now)>0&&!o.lift)
+    if(stars===5&&lead&&!me.lift&&actorDistance(lead,position)<=RULES.dogRange&&clearSight(lead,position,s,now)&&now-search.dogAt>=RULES.dogCooldown){
+      search.dogAt=now;search.dogWarningUntil=now+RULES.dogNotice
+    }
+    if((search.dogWarningUntil??0)>now)search.warning='Dog team approaching — move away!'
+    if(!nearest){delete search.capture;return}
+    const held=search.capture
+    if(!held||held.id!==nearest.id||held.zone!==me.zone)search.capture={id:nearest.id,zone:me.zone,ms:0}
+    else held.ms+=dt*1000
+    search.warning=nearest.label+' is making an arrest'
+    if(search.capture!.ms>=RULES.cuffTime){
       const b=this.store.transaction(tx=>book(tx,me.name,stars,now))
       if(b){this.searches.delete(me.name);return b}
-      search.warning='Booking full — patrol holding back'
+      delete search.capture;search.warning='Booking full — patrol holding back'
     }
   }
   run(s:Scene,now:number,data?:Record<string,unknown>,reticleOnly=false){
@@ -210,7 +248,7 @@ export class CityArcade {
       if(!visibility.has(c.id))visibility.set(c.id,clearSight(observer,c,s,now))
       return visibility.get(c.id)!
     }
-    let respawn:string|undefined
+    let respawn:string|undefined,shot:ShotEvent|undefined
     const saved=data?undefined:this.store.cityPack(me.name)
     const {p,drops,health}=saved&&(!saved.bite||saved.bite.ends>now)&&Object.keys(saved.drawers).every(id=>s.keys.includes(id))?{
       p:saved,drops:(this.store.metadataValue(dropKey)??[]) as Drop[],health:(this.store.metadataValue(npcKey)??{}) as Record<string,NpcHealth>
@@ -260,14 +298,20 @@ export class CityArcade {
           }
           if(now<(p.nextShot??(p.lastShot??-Infinity)+WEAPONS.blaster.delay))fail(409,'Weapon recharging')
           if(!magazine.rounds)fail(409,'Reload your weapon')
-          const t=typeof data.target==='string'?[...desk,...patrols(),...civilianTargets()].find(c=>c.id===data.target&&actorDistance(observer,c)<=weapon.range&&canTarget(c)):undefined
-          if(data.target&&!t)fail(409,'Target is out of sight or range')
+          if(me.lift||me.zone==='private'||p.bite)fail(409,'Wait until you are back on foot')
+          const candidates=[...desk,...patrols(),...civilianTargets()].filter(c=>!c.lift&&npcHp(c,health[c.id],now)>0&&actorDistance(observer,c)<=weapon.range+.4)
+          const selected=data.target?candidates.find(c=>c.id===data.target&&actorDistance(observer,c)<=weapon.range&&canTarget(c)):undefined
+          if(data.target&&!selected)fail(409,'Target is out of sight or range')
+          const trace=traceShot('player:'+me.name,observer,me.yaw,id,aimVector(data.aim),selected,candidates,s,now)
+          const t=trace.target
+          shot=trace.shot
           magazine.rounds--;p.nextShot=now+weapon.delay
           p.lastShot=now;p.lastHit=!!t
           p.wantedReason??='Firing a weapon in the city'
           advance(p,1)
           if(t?.kind==='player'){
             const victim=tx.users.get(t.label)!,vp=pack(victim)
+            shot.damage=Math.min(vp.hp,weapon.damage)
             vp.hp=Math.max(0,vp.hp-weapon.damage)
             if(!vp.hp){
               const items=vp.slots.filter((i):i is Stack=>!!i)
@@ -277,14 +321,21 @@ export class CityArcade {
               }
               vp.slots=vp.slots.map(()=>null);vp.hp=MAX_HP;vp.sequence++;mirrorFood(victim)
               if(victim.cave)victim.cave.active=false
-              respawn=t.label;p.wantedReason='Defeating a player';advance(p,1);tx.putMetadata(dropKey,drops)
+              respawn=t.label;shot.impact='down';p.wantedReason='Defeating a player';advance(p,2);tx.putMetadata(dropKey,drops)
             }
           }else if(t){
-            const n=health[t.id]??={hp:MAX_HP,returns:0}
-            if(n.returns>now)fail(409,'Target is recovering')
-            if(!n.hp)n.hp=MAX_HP
-            n.hp=Math.max(0,n.hp-weapon.damage)
-            if(!n.hp){n.returns=now+30000;p.wantedReason='Defeating a city character';advance(p,1)}
+            const hp=npcHp(t,health[t.id],now)
+            shot.damage=Math.min(hp,weapon.damage)
+            const n=health[t.id]={hp:hp-shot.damage,returns:0}
+            // Dispatch IDs last for one pursuit. Discard records for retired squads.
+            const onDuty=new Set(patrols().map(o=>o.id))
+            for(const key of Object.keys(health))if(key.startsWith('patrol-')&&!onDuty.has(key))delete health[key]
+            if(!n.hp){
+              n.returns=now+RULES.returnAfter;shot.impact='down'
+              p.wantedReason=t.kind==='officer'?'Defeating a police officer':'Defeating a civilian'
+              advance(p,t.kind==='officer'?3:2)
+              p.remaining=CLEAR_MINUTES[p.stars]*60000
+            }
             tx.putMetadata(npcKey,health)
           }
         }else if(op==='pickup'){
@@ -299,6 +350,16 @@ export class CityArcade {
     })
     // Install or update the suspect when a command changes the wanted tier. Ordinary
     // snapshots only observe patrols. The occupied shard clock moves every pursuit.
+    if(shot){
+      this.record(world,shot)
+      for(const team of this.searches.values()){
+        if(!shot.target||team.world!==world||!team.units.some(o=>o.id===shot!.target))continue
+        team.stagger.set(shot.target,now+360)
+        if(team.capture?.id===shot.target)delete team.capture
+      }
+      const chase=this.searches.get(me.name)
+      if(chase){chase.lastKnown={x:me.x,z:me.z,zone:me.zone};chase.lastSeen=now;chase.lastFire=now}
+    }
     const previous=this.tracked.get(me.name)
     const booked=previous?.stars!==p.stars&&p.stars?this.pursue(s,p.stars,now):undefined
     if(p.stars&&!booked)this.tracked.set(me.name,{scene:s,stars:p.stars})
@@ -315,15 +376,22 @@ export class CityArcade {
     const civilians=armed||!reticleOnly?civilianTargets():[]
     for(const t of [...desk,...patrols(),...civilians]){
       if(me.zone==='private'||t.zone==='private'||health[t.id]?.returns>now||!near(me,t.x,t.z,36))continue
-      const distance=actorDistance(observer,t)
+      const height=t.lift?riderHeight({...me,...t,zone:t.zone as WorldPlayer['zone']},now):actorHeight(t)
+      const distance=actorDistance(observer,{...t,height})
       if(distance>36)continue
-      const inSight=armed&&distance<=longestRange&&canTarget(t)
+      const inSight=armed&&!t.lift&&distance<=longestRange&&canTarget(t)
       if(reticleOnly&&t.kind!=='officer'&&!inSight)continue
-      const hp=t.kind==='player'?this.hp(t.label,now):health[t.id]?.hp
-      contacts.push({...t,distance,inSight,hp:hp??MAX_HP})
+      const hp=t.kind==='player'?this.hp(t.label,now):npcHp(t,health[t.id],now)
+      contacts.push({...t,height,distance,inSight,hp,maxHp:npcMax(t)})
     }
-    if(p.stars===5&&search){const lead=search.units[0];contacts.push({...lead,id:'heli',label:'Police helicopter',kind:'helicopter',hp:100},{...lead,x:lead.x+.8,id:'dog',label:'Dog team',kind:'dog',hp:100})}
-    const view:ArcadeView={bite:p.bite,magazines:p.magazines,lastShot:p.lastShot,lastHit:p.lastHit,sequence:p.sequence,slots:p.slots,hp:p.hp,stars:p.stars,remaining:Math.max(0,p.remaining-(this.elapsed.get(me.name)??0)),contacts,
+    const lead=search?.units.find(o=>!o.lift&&npcHp(o,health[o.id],now)>0)
+    if(p.stars===5&&lead&&actorDistance(observer,lead)<36){
+      contacts.push({...lead,x:lead.x+.55,id:'dog',label:'Dog team',kind:'dog'})
+      if(lead.zone==='city')contacts.push({...lead,id:'heli',label:'Police helicopter',kind:'helicopter'})
+    }
+    const shots=this.shots.get(world)?.filter(shot=>now-shot.at<1500&&Math.hypot(me.x-shot.from.x,riderHeight(me,now)-shot.from.y,me.z-shot.from.z)<38)
+    const grip=search?.capture
+    const view:ArcadeView={shots:shots?.length?shots:undefined,capture:grip?{officer:grip.id,progress:Math.min(1,grip.ms/RULES.cuffTime)}:undefined,bite:p.bite,magazines:p.magazines,lastShot:p.lastShot,lastHit:p.lastHit,sequence:p.sequence,slots:p.slots,hp:p.hp,stars:p.stars,remaining:Math.max(0,p.remaining-(this.elapsed.get(me.name)??0)),contacts,
       drops:drops.filter(d=>d.zone===me.zone&&near(me,d.x,d.z,28)).map(({id,x,z})=>({id,x,z})),
       recoveringStaff:Object.keys(health).filter(id=>id.startsWith('staff:')&&health[id].returns>now),
       drawer:s.drawer?p.drawers[s.drawer]??[]:undefined,recovery:s.bank?p.recovery:undefined,warning:search?.warning,searches:search?.searched.slice(-4),custody:booked&&custodyView(booked)}

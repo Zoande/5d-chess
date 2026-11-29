@@ -57,7 +57,7 @@ export class CityWorlds {
         room.lastChat.delete(name)
         room.members.delete(name);this.occupants.delete(name)
       }
-      if(!room.members.size){this.arcade.retire(room.shard);this.worlds.delete(room.id)}
+      if(!room.members.size){this.arcade.retire(room.shard,room.id);this.worlds.delete(room.id)}
     }
   }
   step(now:number){
