@@ -24,11 +24,11 @@ const host=cast('city-world'),connection=cast('world-connection'),panel=cast('wo
 const graphicsMessage='Preparing city graphics…'
 const pause=cast('world-pause'),chatForm=cast<HTMLFormElement>('world-chat-form'),chatInput=chatForm.querySelector('input')!
 const puzzleDialog=cast<HTMLDialogElement>('cell-jigsaw')
-let paused=false,chatting=false
-function syncControls(){stage?.lock(closed||paused||chatting||dialog.open||puzzleDialog.open)}
+let paused=false,chatting=false,wasted=false
+function syncControls(){stage?.lock(closed||wasted||paused||chatting||dialog.open||puzzleDialog.open)}
 function showPause(){
   if(puzzleDialog.open)return
-  if(closed||paused)return
+  if(closed||paused||wasted)return
   paused=true;pause.hidden=false
   if(chatting)chatInput.blur()
   if(dialog.open){dialog.close();shownService=''}
@@ -59,7 +59,7 @@ chatForm.onsubmit=async e=>{
 }
 let resortUI:ResortUI|undefined
 const packUI=new ArcadeControls(cast('city-pack'),action,syncLoadout)
-function syncLoadout(){stage?.setLoadout(packUI.weapon,(op,target)=>packUI.trigger(op,target),()=>packUI.eat())}
+function syncLoadout(){stage?.setLoadout(packUI.weapon,(op,target,aim)=>packUI.trigger(op,target,aim),()=>packUI.eat())}
 let restaurant:RestaurantUI|undefined
 let stage:CityStage|undefined,services:ResidentialServices|undefined,view:WorldView|undefined
 let offset=0,performing=false,closed=false,errorTimer=0
@@ -182,8 +182,25 @@ function accepted(next:WorldView & {mapVersion?:string},start:number,reposition=
   offset=view?.id===next.id&&Math.abs(observedOffset-offset)<650?offset+.2*(observedOffset-offset):observedOffset
   const scope=next.id+':'+next.you.zone,changed=viewKey!==scope
   if(closed)return
-  if(Boolean(next.arcade?.custody)!==document.body.classList.contains('in-custody')){
-    closed=true;location.reload();return
+  const switchedCustody=Boolean(next.arcade?.custody)!==document.body.classList.contains('in-custody')
+  const defeat=next.arcade?.defeat
+  if(defeat&&sessionStorage.getItem('meridian-defeat')!==String(defeat.at)){
+    sessionStorage.setItem('meridian-defeat',String(defeat.at))
+    wasted=true;stage?.lock(true)
+    if(dialog.open)dialog.close()
+    if(puzzleDialog.open)puzzleDialog.close()
+    const overlay=cast('combat-defeat')
+    overlay.querySelector('p')!.textContent=defeat.police?'Meridian Police · Taken into custody':'Defeated by '+defeat.by
+    overlay.hidden=false;host.dataset.wasted='true'
+    window.setTimeout(()=>{
+      if(switchedCustody){location.reload();return}
+      wasted=false;overlay.hidden=true;delete host.dataset.wasted;syncControls()
+    },2400)
+  }
+  if(switchedCustody){
+    closed=true;stage?.lock(true)
+    if(!wasted)location.reload()
+    return
   }
   if(puzzleDialog.open&&(next.arcade?.custody?.ends!==null||next.arcade.custody.cell!==view?.arcade?.custody?.cell))puzzleDialog.close()
   const balanceChanged=next.coins!==view?.coins
@@ -302,7 +319,7 @@ function accepted(next:WorldView & {mapVersion?:string},start:number,reposition=
   }else if(!service)shownService=''
 }
 async function action(name:string,data:object){
-  if(performing||closed)return
+  if(performing||closed||wasted)return
   performing=true
   updateSelection()
   try{

@@ -3,12 +3,12 @@ import {wallet} from './economy.ts'
 import {requireSpending} from './credit.ts'
 import {GROCERIES,isGrocery,type Bite,type Pantry} from '../src/world/food.ts'
 import {blankOrder} from '../src/world/restaurant-model.ts'
-import {armoryQuote,MAX_HP,isWeapon,WEAPONS,type Magazine,type WeaponId,SLOT_COUNT,type Item,type Stack} from '../src/world/arcade.ts'
+import {armoryQuote,MAX_HP,isWeapon,WEAPONS,type Defeat,type Magazine,type WeaponId,SLOT_COUNT,type Item,type Stack} from '../src/world/arcade.ts'
 import {toStockUnits,fromStockUnits} from '../src/stock-model.ts'
 import {fail} from './http.ts'
 
 export interface Pack {
-  bite?:Bite
+  defeat?:Defeat; bite?:Bite
   slots:(Stack|null)[]; hp:number; drawers:Record<string,Stack[]>; recovery:Stack[]
   magazines?:Partial<Record<WeaponId,Magazine>>;nextShot?:number
   sequence:number;lastShot?:number;lastHit?:boolean;wantedReason?:string;stars:number;remaining:number

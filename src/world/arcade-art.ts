@@ -202,6 +202,9 @@ function galleryFloor(k:Kit,n:number){
     k.box(c.x+c.w/2,1.47,c.z,.12,2.94,c.d,stone);k.box(c.x-c.w/2,1.47,c.z,.11,2.94,c.d,stone)
     for(let j=-4;j<=4;j++)k.trim(c.x+j*.27,1.27,bars,.046,2.46,.067,steel)
     for(const h of [.13,1.03,2.46])k.trim(c.x,h,bars,c.w,.063,.08,steel)
+    // The inside face is visible from the bunk and the cell's arrival position.
+    k.box(c.x+.29,1.68,bars+c.row*.10,1.05,.49,.10,navy)
+    k.box(c.x+.29,1.68,bars+c.row*.16,.96,.38,.026,0x080f13)
     k.box(c.x+.78,1.12,bars,.17,.22,.12,brass)
     k.box(c.x+.6,2.50,bars,.96,.39,.12,navy)
     k.sign(String(c.number).padStart(2,'0'),c.x+.6,2.50,bars-c.row*.075,.85,.35,c.row<0?0:Math.PI)

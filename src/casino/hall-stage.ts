@@ -99,6 +99,11 @@ export class Figure {
       limb(arm,v(side*.035,-.22,0),v(side*.031,-.39,-.072),.055,suit)
       limb(arm,v(side*.034,-.35,-.05),v(side*.032,-.385,-.07),.055,casual?stitch:shirt)
       mesh(new T.SphereGeometry(.047,12,8),skin,arm,[side*.031,-.43,-.09]).scale.set(.87,1.22,.83)
+      if(staff==='officer'&&side===1){
+        box(arm,[.057,.12,.061],[.032,-.449,-.116],shoe,.012)
+        box(arm,[.064,.15,.073],[.032,-.54,-.133],wool,.014)
+        box(arm,[.043,.018,.042],[.032,-.619,-.14],shirt,.005)
+      }
       const hip=new T.Group();hip.position.set(side*.105,.87,0);this.body.add(hip);this.legs.push(hip)
       limb(hip,v(),v(0,-.37,0),.083,trousers)
       const knee=new T.Group();knee.position.y=-.36;hip.add(knee);this.knees.push(knee)

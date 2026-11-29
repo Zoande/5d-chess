@@ -1,5 +1,5 @@
 import {settlePrisonDue,setPrisonTerm} from './prison-company.ts'
-import {confined} from '../src/world/civic-venues.ts'
+import {confined,galleryZone} from '../src/world/civic-venues.ts'
 import {debit} from './resort-ledger.ts'
 import {COMPANIES,cashUnits,companies,journal,saveCompanies,type Companies} from './corporate.ts'
 import {notify} from './accounts.ts'
@@ -37,6 +37,10 @@ export function migratePrecinct(tx:UnitOfWork){
 export function roster(store:ChessStore,now:number):Booking[]{
   const list=(store.metadataValue(KEY)??[]) as Booking[]
   return list.filter(b=>b.ends===null||b.ends>now)
+}
+export function cellClocks(bookings:ReturnType<typeof roster>,zone:string){
+  if(!zone.startsWith('precinct:'))return
+  return bookings.flatMap(b=>b.ends!==null&&galleryZone(b.cell)===zone?[{cell:b.cell,ends:b.ends}]:[])
 }
 export function custodyView(b:Booking):CustodyView{
   const {cell,name,ends,noRelease,x,z,yaw}=b
@@ -125,7 +129,7 @@ export function puzzleAction(tx:UnitOfWork,b:Booking,data?:Record<string,unknown
 }
 // Project only identity-bearing fields. Board coordinates, move colors, item IDs,
 // and game codes must still work when a player happens to share their spelling.
-const identities=new Set(['user','name','owner','holder','seller','buyer','buy','sell','account','opponents','customer','worker','carrier','playerName','voter','byName','leader'])
+const identities=new Set(['user','name','by','owner','holder','seller','buyer','buy','sell','account','opponents','customer','worker','carrier','playerName','voter','byName','leader'])
 const prose=new Set(['title','detail','endReason','bio','text','label','activity','description'])
 export function publicView(value:unknown,bookings:Booking[]):unknown{
   if(!bookings.length)return value
@@ -134,6 +138,7 @@ export function publicView(value:unknown,bookings:Booking[]):unknown{
   const pattern=new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${escaped})(?![\p{L}\p{N}_])`,'gu')
   function visit(v:unknown,key:string,resort=false):unknown{
     if(typeof v==='string'){
+      if((key==='source'||key==='target')&&v.startsWith('player:'))return 'player:'+(names.get(v.slice(7))??v.slice(7))
       if(identities.has(key)||key==='seats'||resort&&(key==='turn'||key==='winner'))return names.get(v)??v
       if(prose.has(key)||resort&&key==='result')return v.replace(pattern,s=>names.get(s)!)
       return v

@@ -449,3 +449,13 @@ body[data-page="world"]{height:100svh;display:flex;flex-direction:column;margin:
 .booking-list li div{min-width:0}
 .booking-list li span{display:block;margin:.24rem 0}
 .booking-list li button{flex-shrink:0;min-height:40px}
+
+.combat-target{position:absolute;z-index:3;top:calc(50% + 17px);left:50%;transform:translateX(-50%);padding:.18rem .52rem;border-radius:3px;background:#142128db;color:#fff2da;font:600 .73rem/1.4 system-ui;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.patrol-threat:not([hidden]){display:flex;align-items:center;gap:.6rem;color:#ffe1a4;font-size:.8rem;font-weight:700;margin-bottom:.35rem}
+.patrol-threat progress{height:.45rem;width:6.5rem;accent-color:#f2af57}
+
+#combat-defeat:not([hidden]){position:absolute;inset:0;z-index:30;display:grid;align-content:center;justify-items:center;background:linear-gradient(0deg,#0d060baf,transparent 42%,#130b1280),#170e1c57;color:#fff5ed;pointer-events:auto}
+#combat-defeat strong{font:900 clamp(3.5rem,12vw,9rem)/.95 system-ui;letter-spacing:-.07em;color:#ff776c;text-shadow:0 3px 16px #260d11;margin-right:.07em}
+#combat-defeat p{margin:1rem .5rem;text-align:center;font:600 .95rem/1.4 system-ui;letter-spacing:.04em}
+.world[data-wasted] #world-canvas{filter:grayscale(.95) contrast(.84)}
+.world[data-wasted] :is(#city-pack,.world-use,.city-reticle,.combat-target,.world-chat,.world-stick,.world-names,.world-pause-toggle,.world-camera){visibility:hidden}

@@ -19,7 +19,7 @@ export function custodyHeartbeat(){
   async function tick(){
     try{
       const r=await fetch('/api/custody')
-      if(r.ok&&Boolean((await r.json()).custody)!==restricted)location.reload()
+      if(r.ok&&Boolean((await r.json()).custody)!==restricted&&!document.querySelector('#city-world'))location.reload()
     }catch{/* Retry on the next heartbeat. */}
   }
   window.setInterval(tick,12000)
