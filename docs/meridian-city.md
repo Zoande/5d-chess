@@ -54,17 +54,19 @@ BNK and CAS check for distributable profit at midnight in Amsterdam and notify r
 
 Enter Meridian Police from the south sidewalk on Civic Avenue, between the signed front columns near the patrol cars. Public enquiries and booking face the lobby. The central staircase leads to five visitor galleries. Walk both flights and turn on the landing to reach each gallery. The GUNS and PRISON header links take you directly to the showroom and the public police lobby. Take the staircase back down to leave through the lobby. West Wing holds cells 01–25 and East Wing holds 26–50, five on each side of each gallery. Cell 50 faces the public corridor on level five. Bars separate visitors from the cell interiors. Occupied cells show their inmate even after logout or a server restart. [Lobby and stairs](review/overrun/prison.webp)
 
-| Stars | Patrol | Active time to clear | Sentence |
+| Stars | Requested response | Active time to clear | Sentence |
 | --- | --- | --- | --- |
 | 1 | One officer searches the last reported area | 10 minutes | 2 minutes |
 | 2 | Two officers, wider sight range | 20 minutes | 10 minutes |
 | 3 | Three officers search suspect-owned or leased homes and seize stored weapons there | 40 minutes | 1 hour |
 | 4 | Four officers also search nearby properties | 60 minutes | 6 hours |
-| 5 | Five officers, helicopter tracking and a dog team | 90 minutes | 24 hours |
+| 5 | Up to five officers and support from the district dog team and helicopter | 90 minutes | 24 hours |
 
-Patrols respond to the reported shot, follow sightings and search the last reported area after losing contact. An officer who sees you board the Exchange lift can follow in the cabin. Patrols have 140 HP. Residents and precinct desk officers have 100 HP. Wounded characters keep their remaining HP, and defeated characters return after 45 seconds.
+Six officers share each district and walk regular beats. To identify a wanted player, an officer must be close enough, facing them and able to see them through the scene. An officer radios the spot where they saw the player. After losing sight, the team searches around that spot for up to 24 seconds. Lift destinations stay private. An unwitnessed shot can raise the wanted level without giving patrols a location.
 
-Officers aim before attacking. Breaking sight, entering a lift, or hitting the officer interrupts their aim. Only a living officer on your floor can land the final hit. When police reduce your HP to zero, WASTED appears before you wake up in custody. A dog can signal your location. A cell’s wall monitor shows the time remaining on its occupant’s sentence. Empty cells and permanent sentences have dark screens.
+When several players are wanted, dispatch assigns officers to current sightings first. Higher wanted levels get a larger share of available officers. Remaining patrols investigate recent sightings and eligible property addresses or continue their beats. Patrols have 140 HP. Residents and precinct desk officers have 100 HP. Wounded characters keep their remaining HP, and defeated characters return after 45 seconds.
+
+Officers aim before attacking. Breaking sight, entering a lift, or hitting the officer interrupts their aim. Only a living officer on your floor can land the final hit. When police reduce your HP to zero, WASTED appears before you wake up in custody. A nearby dog team gives a warning when its handler spots you. A cell’s wall monitor shows the time remaining on its occupant’s sentence. Empty cells and permanent sentences have dark screens.
 
 Authenticated requests and the shell heartbeat count time toward clearing wanted stars. Logout, a server restart or a gap over 30 seconds pauses accrual. Escalation restarts clearance.
 

@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {assignments,beats,MEMORY_MS,postOfficer} from '../server/world/police-dispatch.ts'
 import {CityArcade,RULES} from '../server/city-arcade.ts'
 import {carry,pack} from '../server/city-inventory.ts'
 import {roster} from '../server/custody.ts'
 import {ChessStore} from '../server/storage.ts'
-import {site,LIFT} from '../src/world/model.ts'
+import {site} from '../src/world/model.ts'
 import {traceShot} from '../server/world/shot.ts'
 import {threshold} from '../src/world/civic-venues.ts'
 
@@ -21,7 +22,7 @@ function encounter(t,zone,place,weapon){
   const view=(data)=>arcade.run(scene,now,data).view
   const fire=(extra={})=>view({operation:'fire',slot:0,sequence:db.cityPack(me.name).sequence,...extra})
   function step(ms=50){now+=ms;arcade.step(scene.world,now)}
-  return {me,db,scene,view,fire,step,booked:()=>roster(db,now)[0],time:()=>now}
+  return {me,db,scene,arcade,view,fire,step,booked:()=>roster(db,now)[0],time:()=>now}
 }
 
 test('an equipped gun stays legal, tracer hits the first body or wall, and a civilian returns at full health',t=>{
@@ -47,39 +48,82 @@ test('an equipped gun stays legal, tracer hits the first body or wall, and a civ
   assert.equal(blocked.shot.impact,'surface');assert.equal(blocked.target,undefined)
 })
 
-test('patrol arrives at the LOT shaft, rides up, and can book only with a lethal hit on the same floor',t=>{
-  const upstairs='floor:LOT',shaft=site(upstairs,LIFT.x,LIFT.z)
-  const f=encounter(t,upstairs,{...shaft,z:shaft.z+.55},'blaster')
-  f.fire({aim:{x:0,y:1,z:0}})
-  let rode=false,contact,officer
-  for(let i=0;i<1600;i++){
-    f.step()
-    const v=f.view(),o=v.contacts.find(c=>c.id.startsWith('patrol-'))
-    if(o?.lift)rode=true
-    if(o?.zone!==upstairs||o.lift)assert.equal(v.threat,undefined)
-    assert.equal(f.booked(),undefined)
-    if(v.threat?.progress>.55){contact=v.threat;officer=o;break}
-  }
-  assert.ok(rode,'officer used the lift')
-  assert.ok(contact&&officer.zone===upstairs,'officer reached the suspect on the trading floor')
-  f.me.lift={started:f.time(),ends:f.time()+1700,to:'exchange'}
-  for(let i=0;i<35;i++){f.step();assert.equal(f.view().threat,undefined);assert.equal(f.booked(),undefined)}
-  f.me.zone='exchange';delete f.me.lift
-  let reached=false,lowest=100
-  for(let i=0;i<550&&!f.booked();i++){
-    f.step()
-    const v=f.view()
-    if(!f.booked())lowest=Math.min(lowest,v.hp)
-    if(v.threat){
-      const o=v.contacts.find(c=>c.id===v.threat.officer)
-      assert.equal(o.zone,'exchange');assert.ok(!o.lift)
-      assert.ok(Math.hypot(o.x-f.me.x,o.z-f.me.z)<=RULES.closeRange)
-      reached=true
+test('five-star police see the suspect in the lobby, lose them at the lift and cannot distinguish two hidden destinations',t=>{
+  function disappear(zone,hiddenX){
+    const f=encounter(t,'exchange',site('exchange',0,3),'blaster')
+    f.db.transaction(tx=>Object.assign(pack(tx.users.get('Guest')),{stars:5,remaining:600000}))
+    f.view();f.step()
+    const c=f.arcade.searches.get('Guest')
+    assert.ok(c.seenBy.size)
+    const sighting={...c.lastKnown},path=[]
+    f.me.lift={started:f.time(),ends:f.time()+1500,to:zone}
+    for(let i=0;i<30;i++){f.step();assert.equal(f.view().threat,undefined)}
+    delete f.me.lift
+    Object.assign(f.me,{zone,...site(zone,hiddenX,-3)})
+    // Fire out of sight. Neither that shot nor the next presence is a radio report.
+    f.fire({aim:{x:0,y:1,z:0}})
+    for(let i=0;i<(MEMORY_MS+1800)/50;i++){
+      f.step()
+      if(i%20===0){
+        const units=f.arcade.districts.get('test').units
+        path.push(units.map(o=>[o.id,o.zone,o.x,o.z,o.assignment]))
+        assert.equal(f.view().threat,undefined)
+        if(c.lastKnown)assert.deepEqual(c.lastKnown,sighting)
+      }
     }
+    assert.equal(c.lastKnown,undefined);assert.equal(f.booked(),undefined)
+    assert.equal(f.view().hp,100)
+    return path
   }
-  assert.ok(reached&&f.booked(),'officer followed the suspect back to the lobby and defeated them')
-  assert.ok(lowest>0&&lowest<=22,'survived each earlier hit')
-  assert.equal(f.db.cityPack(f.me.name).defeat.police,true)
+  assert.deepEqual(disappear('floor:LOT',-3),disappear('floor:PRI',4))
+})
+
+test('nearby patrols cannot track a five-star suspect through street walls, even after a shot or reconnect',t=>{
+  function behindWall(x,z){
+    const f=encounter(t,'city',{x,z},'blaster')
+    f.db.transaction(tx=>Object.assign(pack(tx.users.get('Guest')),{stars:5,remaining:600000}))
+    f.fire({aim:{x:0,y:1,z:0}})
+    const units=f.arcade.districts.get('test').units
+    assert.ok(units.some(o=>Math.hypot(o.x-x,o.z-z)<16))
+    for(let i=0;i<16;i++){
+      if(i===6){f.arcade.offline('Guest');f.view()}
+      f.step()
+      assert.equal(f.arcade.searches.get('Guest').lastKnown,undefined)
+      assert.ok(units.every(o=>!o.assignment))
+    }
+    return units.map(o=>[o.id,o.x,o.z,o.yaw])
+  }
+  assert.deepEqual(behindWall(22,-14.5),behindWall(26.5,-11.5))
+})
+
+test('one district shares physical officers among suspects, reprioritizes changed stars and forgets disconnected cases',t=>{
+  const f=encounter(t,'city',{x:0,z:8},'blaster')
+  const other={...f.scene,me:{...f.me,name:'Rival',x:1}}
+  const otherDistrict={...f.scene,world:'separate',shard:2,me:{...f.me,name:'Visitor'}}
+  f.db.transaction(tx=>{
+    for(const name of ['Rival','Visitor'])tx.users.add(name,{name,hash:'',salt:''})
+  })
+  const setStars=(name,stars)=>f.db.transaction(tx=>Object.assign(pack(tx.users.get(name)),{stars,remaining:600000}))
+  setStars('Guest',5);setStars('Rival',2);setStars('Visitor',5)
+  f.arcade.run(other,f.time());f.view();f.arcade.run(otherDistrict,f.time());f.step()
+  const units=f.arcade.districts.get('test').units,ids=units.map(o=>o.id)
+  const count=name=>units.filter(o=>o.assignment===name).length
+  assert.equal(new Set(ids).size,beats.length)
+  assert.deepEqual([count('Guest'),count('Rival'),count('Visitor')],[4,2,0])
+  setStars('Guest',2);setStars('Rival',5);f.view();f.arcade.run(other,f.time())
+  for(let i=0;i<4;i++)f.step()
+  assert.deepEqual([count('Guest'),count('Rival')],[2,4])
+  f.arcade.offline('Rival');for(let i=0;i<4;i++)f.step()
+  assert.deepEqual(units.map(o=>o.id),ids);assert.equal(count('Rival'),0)
+  assert.equal(count('Guest'),2)
+})
+
+test('one available officer chooses fresh evidence first and the higher wanted tier between sightings',()=>{
+  const officer=postOfficer('test',0),point={x:0,z:8,zone:'city'},seenBy=new Set([officer.id])
+  const a={name:'A',stars:1,point,quality:'sighting',seenBy}
+  const b={...a,name:'B',stars:5}
+  for(const reports of [[a,b],[b,a]])assert.equal(assignments([officer],reports).get(officer),'B')
+  assert.equal(assignments([officer],[{...b,quality:'last seen',seenBy:new Set()},a]).get(officer),'A')
 })
 
 test('hitting an aiming patrol interrupts its attack, and a defeated officer cannot book the player',t=>{

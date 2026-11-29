@@ -1,5 +1,5 @@
 import {at,civicRoom,design,entrances,levelOf,stair,threshold} from '../../src/world/civic-venues.ts'
-import {CITY,CITY_PORTALS,LIFT,PLAN,floorHeight,groundZone,localSite,site,walkable,worldMove,type LiftRide,type WorldZone} from '../../src/world/model.ts'
+import {CITY_PORTALS,LIFT,PLAN,floorHeight,groundZone,localSite,site,walkable,worldMove,type LiftRide,type WorldZone} from '../../src/world/model.ts'
 import {findPath} from '../../src/world/city-navigation.ts'
 import {cityRoute} from './navigation.ts'
 import {HOTEL_LIFT,guestFloor,resortWalkable} from '../../src/world/resort.ts'
@@ -47,27 +47,7 @@ function transition(from:Actor,to:Actor):Point[]{
   if(from.zone!=='city')return thresholdPath(from.zone,false)??[]
   return thresholdPath(to.zone,true)??[]
 }
-export function patrolSpawn(target:Actor,index:number):Actor{
-  // Dispatch civic patrols on the street. They approach the public entrance on foot.
-  if(civicRoom(target.zone)){
-    const room=design(target.zone),outside=threshold(room,5+index)
-    if(groundZone(outside.x,outside.z)==='city'&&walkable('city',outside.x,outside.z,true))return {...outside,zone:'city'}
-    return {...entrances[room],zone:'city'}
-  }
-  const z=target.zone as WorldZone
-  if(residentialAt(z)||guestFloor(z)||z.startsWith('floor:')||CITY_PORTALS.some(p=>p.to===z)||z==='casino'){
-    const entrance=thresholdPath(z==='casino'?'hotel':z,true)?.[0]
-    if(entrance)return patrolSpawn({...entrance,zone:'city'},index)
-  }
-  // Spawn in traversable space. Never start an officer inside a wall.
-  for(const radius of [10+index,8,6,4,2]){
-    for(let j=0;j<12;j++){
-      const angle=.38+j*Math.PI/6,x=target.x+radius*Math.cos(angle),y=target.z+radius*Math.sin(angle)
-      if(groundZone(x,y)===z&&walkable(z,x,y,true))return {x,z:y,zone:z}
-    }
-  }
-  return {x:CITY.x,z:CITY.z,zone:'city'}
-}
+export function resetPatrolRoute(actor:Actor){routes.delete(actor)}
 export function walkPatrol(actor:Actor,target:Actor,stride:number,state:State,now:number){
   if(actor.lift){
     if(now<actor.lift.ends)return
