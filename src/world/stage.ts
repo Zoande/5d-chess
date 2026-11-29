@@ -1,8 +1,10 @@
+import {CombatEffects} from './combat-effects.ts'
+import {rayEntry} from './combat-aim.ts'
 import {poolDepth} from './resort.ts'
 import {staffId,bankStaff} from './service-staff.ts'
 import {civicRoom,confined,tablePosition} from './civic-venues.ts'
 import {HeldModel} from './overrun-models.ts'
-import {WEAPONS,type WeaponId} from './arcade.ts'
+import {WEAPONS,type ShotPoint,type WeaponId} from './arcade.ts'
 import {supportModel} from './arcade-art.ts'
 import {residentialAt,residentialPoints} from './residential.ts'
 import type {FloorReport} from '../floor-report.ts'
@@ -59,6 +61,10 @@ export class CityStage {
   private voluntaryUnlock=false
   private wasLocked=false
   private onPause:()=>void
+  private effects?:CombatEffects
+  private aimDirection=new T.Vector3()
+  private targetLabel=document.createElement('div')
+  private fallen=new Map<string,{figure:Figure;at:number}>()
   private held=new HeldModel(true)
   private chase=false
   private chaseVisible=false
@@ -66,12 +72,12 @@ export class CityStage {
   private snacks=new Map<Grocery,T.Group>()
   private eat?:()=>boolean
   private weapon?:WeaponId
-  private firing?:(operation:'fire'|'reload',target?:string)=>void
+  private firing?:(operation:'fire'|'reload',target?:string,aim?:ShotPoint)=>void
   private holdingFire=false
   private nextTrigger=0
   private aiming=false
   get sprinting(){return !this.pause&&!this.aiming&&!this.view?.arcade?.custody&&this.arrows.has('shift')}
-  setLoadout(id:WeaponId|undefined,fire:(operation:'fire'|'reload',target?:string)=>void,eat:()=>boolean){
+  setLoadout(id:WeaponId|undefined,fire:(operation:'fire'|'reload',target?:string,aim?:ShotPoint)=>void,eat:()=>boolean){
     this.eat=eat
     if(this.weapon!==id){this.holdingFire=false;this.aiming=false}
     this.weapon=id;this.firing=fire
@@ -82,19 +88,23 @@ export class CityStage {
     const current=performance.now(),mag=this.view.arcade?.magazines?.[this.weapon]
     if(current<this.nextTrigger||mag&&(mag.readyAt>Date.now()+this.clock||mag.rounds<1))return
     this.nextTrigger=current+WEAPONS[this.weapon].delay
-    const reach=WEAPONS[this.weapon].range,me=this.view.you
-    let nearest=Infinity,target:string|undefined
-    for(const c of this.view.arcade?.contacts??[]){
-      if(!c.inSight||c.kind==='dog'||c.kind==='helicopter')continue
-      const distance=c.distance??Math.hypot(c.x-me.x,c.z-me.z)
-      if(distance>reach||distance>=nearest)continue
-      const p=this.labelPoint.set(c.x,(c.height??walkingHeight(c.zone as WorldZone,c.x,c.z))+1.12,c.z).project(this.camera)
-      // Project the city character's torso into the reticle in screen space.
-      if(p.z>0&&p.z<1&&Math.abs(p.x)*this.camera.aspect<.42/Math.max(1,distance)&&Math.abs(p.y)<1.65/Math.max(1,distance)){
-        nearest=distance;target=c.id
+    this.camera.getWorldDirection(this.aimDirection)
+    const {x,y,z}=this.aimDirection
+    this.firing?.('fire',undefined,{x,y,z})
+  }
+  private showTarget(weapon?:WeaponId){
+    let closest=weapon?WEAPONS[weapon].range:0,label=''
+    if(weapon&&this.view){
+      this.camera.getWorldDirection(this.aimDirection)
+      for(const c of this.view.arcade?.contacts??[]){
+        if(!c.inSight||c.hp===undefined||c.kind==='dog'||c.kind==='helicopter')continue
+        const d=rayEntry(this.camera.position,this.aimDirection,c)
+        if(d>=closest)continue
+        closest=d;label=c.label+' · '+c.hp+' / '+c.maxHp+' HP'
       }
     }
-    this.firing?.('fire',target)
+    if(this.targetLabel.textContent!==label)this.targetLabel.textContent=label
+    this.targetLabel.hidden=!label
   }
   toggleCamera(){this.chase=!this.chase;this.parent.dataset.camera=this.chase?'third':'first'}
   private cameraAim=new T.Vector3()
@@ -136,6 +146,7 @@ export class CityStage {
   get preparingGraphics(){return !!this.art&&!this.graphicsReady}
   constructor(canvas:HTMLCanvasElement,parent:HTMLElement,onAction:(point?:WorldAction)=>void,onPause:()=>void=()=>{},private onMovementChange=()=>{},private onGraphicsReady=()=>{},private onGraphicsError=()=>{}){
     this.canvas=canvas;this.parent=parent;this.onAction=onAction;this.onPause=onPause
+    this.targetLabel.className='combat-target';this.targetLabel.hidden=true;parent.append(this.targetLabel)
     this.promptButton=parent.querySelector('[data-world-use]')!
     this.promptLabel=this.promptButton.querySelector('span')!
     this.darkness=parent.querySelector('.world-dark')!
@@ -198,7 +209,7 @@ export class CityStage {
       // Queue the first bite pose even when the previous street frame is still drawing.
       if(view.arcade?.bite&&this.gl&&this.fence){this.gl.deleteSync(this.fence);this.fence=null}
     }
-    if(changedWorld){this.lastMessage=0;this.speech.clear();this.playerMotion.clear();this.cast.clear()}
+    if(changedWorld){this.effects?.clear();this.lastMessage=0;this.speech.clear();this.playerMotion.clear();this.cast.clear()}
     for(const member of view.players){
       let motion=this.playerMotion.get(member.name)
       if(!motion){motion=new PlayerMotion();this.playerMotion.set(member.name,motion)}
@@ -219,8 +230,8 @@ export class CityStage {
     for(const npc of view.residents??[])resident(npc.id,npc,false,npc.style)
     for(const c of view.arcade?.contacts??[])if(c.kind==='officer'){
       const previous=this.cast.get(c.id)?.member
-      const yaw=previous&&Math.hypot(c.x-previous.x,c.z-previous.z)>.02?Math.atan2(previous.x-c.x,previous.z-c.z):previous?.yaw??0
-      resident(c.id,{name:c.label,avatar:'default',online:true,x:c.x,z:c.z,yaw,zone:c.zone as WorldZone},true)
+      const yaw=c.yaw??(previous&&Math.hypot(c.x-previous.x,c.z-previous.z)>.02?Math.atan2(previous.x-c.x,previous.z-c.z):previous?.yaw??0)
+      resident(c.id,{name:c.label,avatar:'default',online:true,x:c.x,z:c.z,yaw,zone:c.zone as WorldZone,lift:c.lift},true)
     }
     for(const id of this.cast.keys())if(!present.has(id))this.cast.delete(id)
     const receivedAt=performance.now()
@@ -233,12 +244,23 @@ export class CityStage {
       if(tag){tag.textContent=line.text;tag.classList.add('speech')}
     }
     if(!this.art)this.buildScene()
+    const shots=view.arcade?.shots??[]
+    this.effects?.receive(shots,view.now)
+    for(const shot of shots){
+      if(shot.impact!=='down'||!shot.target||present.has(shot.target))continue
+      const figure=this.npc.get(shot.target)
+      if(figure){
+        this.npc.delete(shot.target)
+        this.fallen.set(shot.target,{figure,at:receivedAt})
+      }
+    }
     if(this.art){
       this.art.seal.visible=!this.caveOpen&&next.zone!=='cave'
       this.art.grotto.visible=!this.art.seal.visible
       this.art.restaurant.update(view.restaurant)
       this.art.resort.update(view,this.graphicsReady)
       this.art.civic(next.zone,next.x,next.z)
+      this.art.clocks.update(view.arcade?.cellClocks,view.now)
       const hidden=view.arcade?.recoveringStaff??[]
       this.art.staff.forEach((a,i)=>a.root.visible=!hidden.includes(i<bankStaff.length?staffId('bank',i):staffId('exchange',i-bankStaff.length)))
       this.art.shopClerk.root.visible=!hidden.includes(staffId('gunshop',0))
@@ -313,6 +335,7 @@ export class CityStage {
   private buildScene(){
     this.art=makeWorldArt(this.caveOpen)
     if(this.lastReport)this.report(this.lastReport)
+    this.effects=new CombatEffects(this.art.scene,this.reduced)
     this.art.scene.matrixAutoUpdate=false
     this.tools=kitchenTools(this.art.scene)
     this.lighting=new CityLighting(this.art.scene)
@@ -336,6 +359,9 @@ export class CityStage {
   }
   private clearScene(){
     this.preparing?.dispose();this.preparing=undefined
+    this.effects?.dispose();this.effects=undefined
+    for(const {figure} of this.fallen.values())figure.dispose()
+    this.fallen.clear()
     for(const entry of this.figures.values()){entry.figure.dispose();entry.tag?.remove()}
     this.figures.clear()
     for(const entry of this.restaurantNpc.values())entry.figure.dispose()
@@ -378,6 +404,7 @@ export class CityStage {
     window.addEventListener('blur',()=>{this.arrows.clear();this.drag=undefined;this.stick={x:0,z:0}},{signal})
     document.addEventListener('pointerlockchange',()=>{
       const locked=document.pointerLockElement===this.canvas
+      if(!locked){this.holdingFire=false;this.aiming=false}
       if(!locked&&this.wasLocked&&!this.voluntaryUnlock)this.onPause()
       this.wasLocked=locked;this.voluntaryUnlock=false
       if(locked&&(this.pause||this.view?.you.chair||this.view?.you.lounge))this.releaseMouse()
@@ -553,7 +580,7 @@ export class CityStage {
     for(const c of props){
       let g=this.support.get(c.id)
       if(!g){g=supportModel(c.kind);this.support.set(c.id,g);this.art.scene.add(g)}
-      g.visible=true;g.position.set(c.x,walkingHeight(this.view.you.zone,c.x,c.z)+(c.kind==='helicopter'?6:0),c.z)
+      g.visible=true;g.position.set(c.x,walkingHeight('zone' in c?c.zone as WorldZone:this.view.you.zone,c.x,c.z)+(c.kind==='helicopter'?6:0),c.z)
       if(c.kind==='helicopter')g.rotation.y=now*.0006
     }
     for(const [id,{member,officer,style,motion,sample}] of this.cast){
@@ -563,7 +590,13 @@ export class CityStage {
       if(!visible){if(figure)figure.root.visible=false;continue}
       if(!figure){figure=new Figure(this.art.scene,member,this.shadow!,officer?'officer':false,style);this.npc.set(id,figure)}
       figure.root.visible=true;figure.target=member;figure.root.position.y=sample.height
-      figure.pose(dt,now,sample,false,false,member.homePose)
+      const aiming=officer&&contacts.some(c=>c.id===id&&c.aiming)
+      figure.pose(dt,now,sample,aiming,false,member.homePose)
+    }
+    for(const [id,down] of this.fallen){
+      const t=Math.min(1,(performance.now()-down.at)/460)
+      if(t>=1||this.reduced){down.figure.dispose();this.fallen.delete(id);continue}
+      down.figure.root.rotation.z=-1.36*t*t
     }
     for(const [id,figure] of this.npc)if(!this.cast.has(id)){figure.dispose();this.npc.delete(id)}
   }
@@ -672,9 +705,12 @@ export class CityStage {
     const zoom=this.aiming&&armed?(armed==='sniper'?1.85:1.24):1
     if(this.camera.zoom!==zoom){this.camera.zoom=zoom;this.camera.updateProjectionMatrix()}
     this.camera.updateMatrixWorld()
+    this.showTarget(armed)
+    this.effects?.update(performance.now(),this.camera,'player:'+me?.name,!this.chaseVisible,this.aiming)
   }
   private motion(now:number,dt:number){
     if(!this.art)return
+    if(this.view?.arcade?.cellClocks?.length)this.art.clocks.update(this.view.arcade.cellClocks,now)
     if(this.zone==='hotel:2'||this.zone==='hotel:3'){
       const {x,z}=this.position,local=localSite(this.zone,x,z)
       this.art.resort.tick(this.zone,now,x,z,poolDepth(local.x,local.z)>.04,this.reduced)
@@ -729,7 +765,7 @@ export class CityStage {
     if(this.input.signal.aborted)return
     this.lock(true)
     this.input.abort();this.resize.disconnect();cancelAnimationFrame(this.frame)
-    this.clearScene();this.renderer.dispose();this.diagnostics?.close();this.cast.clear()
+    this.clearScene();this.targetLabel.remove();this.renderer.dispose();this.diagnostics?.close();this.cast.clear()
   }
   private tick=(time:number)=>{
     try{this.updateFrame(time)}catch(error){

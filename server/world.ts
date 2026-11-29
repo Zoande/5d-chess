@@ -1,3 +1,4 @@
+import {cellClocks} from './custody.ts'
 import {galleryZone} from '../src/world/civic-venues.ts'
 import {storefront} from '../src/world/storefronts.ts'
 import {resortService} from './resort.ts'
@@ -221,8 +222,9 @@ export class CityWorlds {
       else if(data.world===world.id&&data.scene===true)this.store.transaction(tx=>cellMove(tx,booking,data.x,data.z,data.yaw))
       Object.assign(me,{x:booking.x,z:booking.z,yaw:booking.yaw,seen:now})
       if(mode==='movement')return
+      const record=this.store.cityPack(name),defeat=record?.defeat
       return {id:world.id,now,you:{...publicMember(me,data.scene===true),name:booking.name},players:[],coins:account.coins??0,caveOpen:false,
-        arcade:{hp:this.store.cityStats(name)?.hp??MAX_HP,slots:Array(SLOT_COUNT).fill(null),sequence:0,remaining:0,stars:0,contacts:[],drops:[],custody:custodyView(booking)}}
+        arcade:{cellClocks:cellClocks(bookings,me.zone),defeat:defeat?.police&&now-defeat.at<5000?defeat:undefined,hp:record?.hp??MAX_HP,slots:Array(SLOT_COUNT).fill(null),sequence:0,remaining:0,stars:0,contacts:[],drops:[],custody:custodyView(booking)}}
     }
     if(me.cell){delete me.cell;this.arrive(world,me,'station',now)}
     let housing=this.housing(name,now)
@@ -465,6 +467,7 @@ export class CityWorlds {
     if(simulation.respawn){const victim=world.members.get(simulation.respawn)!;delete victim.equipped;this.arrive(world,victim,'city',now)}
     if(simulation.view.custody)return this.command(name,'presence',{},now)
     const players=me.zone==='private'?[]:[...world.members.values()].filter(p=>p.name!==name&&!bookings.some(b=>b.user===p.name)&&p.zone!=='private'&&near(me,p.x,p.z,48)&&(shared?Math.abs(riderHeight(p,now)-level)<23:p.zone===me.zone)).map(p=>publicMember(p,shared))
+    simulation.view.cellClocks=cellClocks(bookings,me.zone)
     if(at('booking')){
       const rows=bookings.map(bailListing)
       simulation.view.register=rows.map(b=>b.name)

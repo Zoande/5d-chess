@@ -37,7 +37,7 @@ test('the five-model armory, hotbar, camera and reload work in the WebGL city',{
   await page.keyboard.down('w')
   try{await page.getByRole('button',{name:/Visit the armory counter/}).waitFor()}finally{await page.keyboard.up('w')}
   if(process.env.ARMORY_REVIEW_DIR)await page.screenshot({path:process.env.ARMORY_REVIEW_DIR+'/clerk.png'})
-  await page.keyboard.press('e')
+  await browserWalker(page).use('counter')
   const shop=page.getByRole('dialog')
   await shop.locator('.armory-shop').waitFor()
   assert.equal(await shop.locator('[data-weapon]').count(),5)
@@ -52,7 +52,8 @@ test('the five-model armory, hotbar, camera and reload work in the WebGL city',{
   assert.ok(await shop.evaluate(d=>d.scrollWidth<=d.clientWidth))
   await shop.getByRole('button',{name:'Buy Shotgun for 80 banked coins'}).tap()
   await shop.getByText('Shotgun added to hotbar slot 1. Paid 80 banked coins.').waitFor()
-  assert.equal(await shop.locator('[data-bank]').innerText(),'320.125')
+  assert.equal(await shop.locator('[data-bank]').innerText(),'320')
+  assert.equal(store.rouletteWallet(name).coins,320.125)
   if(process.env.ARMORY_REVIEW_DIR)await page.screenshot({path:process.env.ARMORY_REVIEW_DIR+'/mobile.png'})
   await shop.getByRole('button',{name:'Close',exact:true}).tap()
   await page.reload()
@@ -93,10 +94,12 @@ test('the five-model armory, hotbar, camera and reload work in the WebGL city',{
     await page.evaluate(()=>window.walkObservation.gl.finish())
     await page.screenshot({path:process.env.CITY_REVIEW_DIR+'/doorway.png'})
   }
+  assert.equal(await page.evaluate(()=>window.walkObservation.view.arcade.stars),0)
   const shot=commandResult(page,'arcade')
   await page.mouse.down();await page.mouse.up()
   const hit=await shot
-  assert.equal(hit.status,200);assert.equal(hit.request.data.target,'player:Doorway guest')
+  assert.equal(hit.status,200);assert.ok(hit.request.data.aim)
+  assert.equal(hit.view.arcade.shots.at(-1).target,'player:Doorway guest')
   const outcome=hit.view
   assert.equal(outcome.arcade.contacts.find(c=>c.id==='player:Doorway guest').hp,42)
   await page.getByText('4 / 5',{exact:true}).waitFor()

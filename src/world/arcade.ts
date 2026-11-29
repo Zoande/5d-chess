@@ -40,10 +40,11 @@ export {entrances,origins,venue,venueWalk,cellPosition,type Venue} from './civic
 export interface BailListing {id:string;name:string;reason:string;ends:number|null;price:number|null}
 export interface CustodyView {cell:number;name:string;ends:number|null;noRelease:boolean;x:number;z:number;yaw:number}
 export type ShotPoint={x:number;y:number;z:number}
-export type ShotEvent={id:string;at:number;zone:string;source:string;weapon:WeaponId|'stun';from:ShotPoint;to:ShotPoint;impact:'air'|'surface'|'hit'|'down';target?:string;damage?:number}
-export interface Contact {maxHp?:number;lift?:import('./model.ts').LiftRide;height?:number;distance?:number;inSight?:boolean;id:string;label:string;x:number;z:number;zone:string;hp?:number;kind:'officer'|'dog'|'helicopter'|'resident'|'player'}
+export type ShotEvent={id:string;at:number;zone:string;source:string;weapon:WeaponId|'police';from:ShotPoint;to:ShotPoint;impact:'air'|'surface'|'hit'|'down';target?:string;damage?:number}
+export interface Contact {yaw?:number;aiming?:boolean;maxHp?:number;lift?:import('./model.ts').LiftRide;height?:number;distance?:number;inSight?:boolean;id:string;label:string;x:number;z:number;zone:string;hp?:number;kind:'officer'|'dog'|'helicopter'|'resident'|'player'}
+export type Defeat={at:number;by:string;police:boolean}
 export interface ArcadeView {
-  shots?:ShotEvent[];capture?:{officer:string;progress:number}
+  shots?:ShotEvent[];threat?:{officer:string;progress:number};defeat?:Defeat;cellClocks?:{cell:number;ends:number}[]
   bite?:Bite
   sequence:number;slots:(Stack|null)[];hp:number;stars:number;remaining:number;contacts:Contact[]
   magazines?:Partial<Record<WeaponId,Magazine>>;lastShot?:number;lastHit?:boolean

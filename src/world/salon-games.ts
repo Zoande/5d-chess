@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gameStations,cardLabel,slotSymbols,type TableView} from './resort.ts'
+import {salonDealers,staffId} from './service-staff.ts'
 import {CityGuest} from './guest.ts'
 import type {WorldView} from './model.ts'
 
@@ -68,7 +69,7 @@ export function salonGames(parent:T.Group){
     const texture=tableCloth(i?'BLACKJACK':'FIVE-CARD DRAW',!i)
     const felt=new T.Mesh(new T.CircleGeometry(1,48),new T.MeshStandardMaterial({map:texture,roughness:.97}))
     felt.position.set(-6,1.084,z);felt.rotation.set(-Math.PI/2,0,Math.PI/2);felt.scale.set(1.15,1.065,1);parent.add(felt)
-    const actor=new CityGuest(parent,-6,z-1.37,i?0xbf916e:0x986e55,i?0x423747:0x274e48,true,i+1)
+    const actor=new CityGuest(parent,salonDealers[i].x,salonDealers[i].z,i?0xbf916e:0x986e55,i?0x423747:0x274e48,true,i+1)
     return {z,actor,reached:0}
   })
   const strip=reelStrip(),paper=new T.PlaneGeometry(.215,.30)
@@ -116,6 +117,8 @@ export function salonGames(parent:T.Group){
   }
   let seatSide=1
   const update=(v:WorldView)=>{
+    dealers.forEach((d,i)=>d.actor.root.visible=!v.arcade?.recoveringStaff?.includes(staffId('hotel:2',i)))
+
     const seat=v.you.homePose?.id??'',sequence=v.resort?.sequence??-1,now=performance.now()
     if(seat.startsWith('salon-slots')&&v.resort?.slots){
       const machine=machines.find(m=>seat==='salon-slots-'+m.z)

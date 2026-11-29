@@ -1,3 +1,4 @@
+import {CellDisplays} from './cell-displays.ts'
 import {shared as map} from './map-data.ts'
 import {royalResort} from './resort-art.ts'
 import {armoryClerk,bankStaff,hotelStaff,exchangeStaff,casinoStaff,floorStaff} from './service-staff.ts'
@@ -741,6 +742,7 @@ export function makeWorldArt(open:boolean){
   scene.add(skylight)
   const sun=new T.DirectionalLight(0xffe2bb,1.47);sun.position.set(-12,18,10);scene.add(sun)
   scene.add(street());contactShade(scene);const water=fountain(scene),{wind,seal}=landscape(scene)
+  const clocks=new CellDisplays(scene)
   const civic=arcadeBuildings(scene,(parent,text,size,point,fg,bg)=>banner(parent,text,size,point,fg,bg,true))
   const homes=residentialArt(scene,banner),urban=urbanArt(scene,banner)
   const ambient=(time:number)=>{water(time);wind(time);poolRipples(time)}
@@ -806,7 +808,7 @@ export function makeWorldArt(open:boolean){
     const target=zone==='cave'?.38:zone==='oasis'?.84:zone==='casino'?1.24:zone==='city'?1.95:1.62
     skylight.intensity=T.MathUtils.damp(skylight.intensity,target,3,dt)
   }
-  return {scene,civic,resort,furnishings,lightZone,homes,urban,actors,staff,shopClerk,hotelClerks,wheels,wagerTokens,publicDie,floor,ambient,seal,grotto,restaurant,bar,lobbyDoors}
+  return {scene,civic,clocks,resort,furnishings,lightZone,homes,urban,actors,staff,shopClerk,hotelClerks,wheels,wagerTokens,publicDie,floor,ambient,seal,grotto,restaurant,bar,lobbyDoors}
 }
 function rouletteWagers(table:T.Group){
   const tones=[0xe9c186,0x72bcbc,0xcf8799,0xc2a8e5]

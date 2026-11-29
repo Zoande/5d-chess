@@ -1,4 +1,4 @@
-import {WEAPONS,isWeapon,type Item,type Stack} from './arcade.ts'
+import {WEAPONS,isWeapon,type ShotPoint,type Item,type Stack} from './arcade.ts'
 import {safeText} from './services.ts'
 import type {WorldView} from './model.ts'
 
@@ -26,13 +26,13 @@ export class ArcadeControls {
     if(!a.bite)void this.send('arcade',{operation:'eat',sequence:a.sequence,slot:this.selected,item:stack.item}).catch(()=>{})
     return true
   }
-  trigger(operation:'fire'|'reload',target?:string){
+  trigger(operation:'fire'|'reload',target?:string,aim?:ShotPoint){
     if(!this.weapon||!this.view?.arcade||this.view.arcade.custody)return
-    void this.send('arcade',{operation,target,slot:this.selected,sequence:this.view.arcade.sequence}).catch(()=>{})
+    void this.send('arcade',{operation,target,aim,slot:this.selected,sequence:this.view.arcade.sequence}).catch(()=>{})
   }
   private key=''
   constructor(private host:HTMLElement,private send:(name:string,data:object)=>Promise<void>,private selectionChanged=()=>{}){
-    host.innerHTML='<div class="arcade-meter"></div><div class="arcade-slots" aria-label="Carried inventory"></div><div class="arcade-actions"></div>'
+    host.innerHTML='<div class="arcade-meter"></div><div class="patrol-threat" hidden><span>Officer aiming · Break sight</span><progress aria-label="Officer aim" max="1"></progress></div><div class="arcade-slots" aria-label="Carried inventory"></div><div class="arcade-actions"></div>'
     host.onclick=e=>{
       const b=(e.target as Element).closest<HTMLButtonElement>('button')
       if(!b||!this.view?.arcade)return
@@ -50,6 +50,9 @@ export class ArcadeControls {
     this.view=view;this.host.hidden=!a||!!a.custody
     if(!a||a.custody)return
     this.host.querySelector('.arcade-meter')!.textContent='HP '+a.hp+'/100'+(a.stars?' · '+ '★'.repeat(a.stars)+' · '+Math.ceil(a.remaining/60000)+' min · '+(a.warning??'Patrol searching'):'')
+    const threat=this.host.querySelector<HTMLElement>('.patrol-threat')!
+    threat.hidden=!a.threat
+    if(a.threat)threat.querySelector('progress')!.value=a.threat.progress
     const dist=(p:{x:number;z:number})=>Math.hypot(view.you.x-p.x,view.you.z-p.z)
     const targets=a.contacts.filter(c=>c.inSight&&c.kind!=='dog'&&c.kind!=='helicopter'&&(c.distance??dist(c))<=(this.weapon?WEAPONS[this.weapon].range:0))
     const drops=a.drops.filter(d=>dist(d)<=1.85)
