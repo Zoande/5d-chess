@@ -98,6 +98,8 @@ A second disposable SQLite fixture created with main at `6b42ee8` retained its e
 
 The [Civic Avenue screenshot review](review/civic-avenue/README.md) compares the running bank, police station, jail and arcade shop, as they appeared before the city became 3D-only.
 
+The [city runtime guide](engine/city-runtime.md) maps the source tree, describes multiplayer timing and reconnect behavior, and explains the in-game diagnostics.
+
 ## Reading the exchange floor displays
 
 On the CAS, BNK, LOT and PRI floors, the share register and financial report face each other across the room. Walk up and use either display for a larger view. The register lists each holder, unsold inventory and your percentage of all issued shares.
