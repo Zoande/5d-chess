@@ -8,4 +8,5 @@ export interface Profile {name: string; settings: Preferences; rating: Rating; c
 export interface Notice {id: string; kind: 'join'|'move'|'turn'|'result'|'rating'|'casino'|'warning'; title: string; detail: string; code: string; game?:'dice'|'roulette'; created: number; read: boolean; permanent?: boolean}
 export const poolFor = (movement: Movement = 'live', count = 2): RatingPool => `${movement}-${count === 2 ? 'duel' : 'multi'}`
 
-export const noticeUrl=(notice:Notice)=>notice.kind==='warning'?'/chess/lobby.html':notice.kind==='casino'?'/chess/world.html?go=casino':`/chess/online.html?code=${encodeURIComponent(notice.code)}`
+export const MASTER_RELEASE_NOTICE='master-release-apology-20261129'
+export const noticeUrl=(notice:Notice)=>notice.code===MASTER_RELEASE_NOTICE||notice.kind==='warning'?'/chess/lobby.html':notice.kind==='casino'?'/chess/world.html?go=casino':`/chess/online.html?code=${encodeURIComponent(notice.code)}`
