@@ -66,8 +66,6 @@ export class CityStage {
   private targetLabel=document.createElement('div')
   private fallen=new Map<string,{figure:Figure;at:number}>()
   private held=new HeldModel(true)
-  private chase=false
-  private chaseVisible=false
   private snackHand?:T.Group
   private snacks=new Map<Grocery,T.Group>()
   private eat?:()=>boolean
@@ -106,7 +104,6 @@ export class CityStage {
     if(this.targetLabel.textContent!==label)this.targetLabel.textContent=label
     this.targetLabel.hidden=!label
   }
-  toggleCamera(){this.chase=!this.chase;this.parent.dataset.camera=this.chase?'third':'first'}
   private cameraAim=new T.Vector3()
   private tools?:ReturnType<typeof kitchenTools>
   private station?:{point:string;x:number;y:number;phase:number;sent:boolean;fillAt:number}
@@ -395,7 +392,6 @@ export class CityStage {
       if(this.station&&k.startsWith('arrow')){
         e.preventDefault();this.moveTool(k==='arrowleft'?-24:k==='arrowright'?24:0,k==='arrowup'?-24:k==='arrowdown'?24:0);return
       }
-      if(k==='v'&&!e.repeat){this.toggleCamera();return}
       if(k==='r'&&this.weapon&&!e.repeat){this.firing?.('reload');return}
       if(k==='e'&&!e.repeat){e.preventDefault();this.act();return}
       if(allowed.includes(k)){this.arrows.add(k);e.preventDefault()}
@@ -520,7 +516,7 @@ export class CityStage {
       }
       const figure=current.figure
       figure.equipped=local?this.weapon:member.equipped
-      if(local)figure.setFirstPerson(!this.chaseVisible)
+      if(local)figure.setFirstPerson(true)
       if(current.target!==member){
         current.target=member
         figure.target=member.dining===undefined&&member.barSeat===undefined&&member.boardSeat===undefined&&member.homePose?.kind!=='sit'?member:{...member,lounge:{couch:0,index:0}}
@@ -682,16 +678,7 @@ export class CityStage {
     this.tools?.show(s?.point,r,s?.x??0,s?.y??0,!!s?.fillAt,!!s?.phase)
     const eating=this.updateBite(now)
     const free=!eating&&!!me&&!me.chair&&!me.lounge&&!me.homePose&&!me.lift&&me.dining===undefined&&me.boardSeat===undefined&&me.barSeat===undefined&&!this.station&&!me.carrying&&!me.kitchenHand&&!this.view?.arcade?.custody
-    this.chaseVisible=false
-    if(this.chase&&free){
-      const behind=worldMove(me.zone,{x,z,yaw:this.yaw},x+2.8*Math.sin(this.yaw),z+2.8*Math.cos(this.yaw),2.8,true,this.view?.housing?.keys,this.view?.residential,now)
-      this.chaseVisible=Math.hypot(behind.x-x,behind.z-z)>.52
-      if(this.chaseVisible){
-        this.camera.position.set(behind.x,this.camera.position.y+.59,behind.z)
-        this.camera.lookAt(x,this.camera.position.y-.84,z)
-      }
-    }
-    const armed=free&&!this.chaseVisible&&!this.pause?this.weapon:undefined
+    const armed=free&&!this.pause?this.weapon:undefined
     if(this.holdingFire&&document.pointerLockElement===this.canvas&&(armed==='ar'||armed==='smg'))this.fireAtReticle()
     this.held.setWeapon(armed)
     this.parent.toggleAttribute('data-armed',!!armed)
@@ -706,7 +693,7 @@ export class CityStage {
     if(this.camera.zoom!==zoom){this.camera.zoom=zoom;this.camera.updateProjectionMatrix()}
     this.camera.updateMatrixWorld()
     this.showTarget(armed)
-    this.effects?.update(performance.now(),this.camera,'player:'+me?.name,!this.chaseVisible,this.aiming)
+    this.effects?.update(performance.now(),this.camera,'player:'+me?.name,true,this.aiming)
   }
   private motion(now:number,dt:number){
     if(!this.art)return

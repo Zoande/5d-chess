@@ -266,7 +266,7 @@ body[data-page="world"]{height:100svh;display:flex;flex-direction:column;margin:
 .royal-pay { padding:.22rem 0; border-bottom:1px solid #484d47 }
 #city-world:has(#city-pack:not([hidden])) .world-use{bottom:102px}
 #city-pack{box-sizing:border-box;position:absolute;z-index:4;left:50%;bottom:12px;transform:translateX(-50%);width:min(410px,94%);border:1px solid #b5c3ac66;border-radius:10px;background:linear-gradient(155deg,#203c3bf4,#152a30f5);box-shadow:0 5px 22px #0b15194f;color:#f4eed9;padding:5px 8px 7px;font:600 11px/1.4 system-ui}
-.world[data-eating] :is(#city-pack,.world-use,.city-reticle,.kfc-hud,.world-camera,.world-chat,.world-names,.world-stick,.world-pause-toggle){visibility:hidden}
+.world[data-eating] :is(#city-pack,.world-use,.city-reticle,.kfc-hud,.world-chat,.world-names,.world-stick,.world-pause-toggle){visibility:hidden}
 .arcade-meter{color:#c0ead9;margin-bottom:4px;font-variant-numeric:tabular-nums}
 .arcade-slots{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
 .arcade-slots button{display:grid;place-items:center;position:relative;cursor:pointer;min-width:0;aspect-ratio:1;background:linear-gradient(145deg,#344d4c,#22373a);color:#fff2d8;border:1px solid #66817b;border-radius:5px;padding:0}
@@ -293,7 +293,6 @@ body[data-page="world"]{height:100svh;display:flex;flex-direction:column;margin:
 @media(max-width:700px){#city-pack{bottom:5px;font-size:10px}.arcade-slots button{min-width:0}.arcade-slots .kfc-food{transform:scale(.85)}.world-chat{bottom:106px}}
 @media(max-width:1080px){#city-world:has(#city-pack:not([hidden])) .world-chat{top:.72rem;left:.72rem;bottom:auto;width:min(260px,45vw)}}
 .city-ammo{font:600 .78rem monospace;white-space:nowrap}.arcade-actions{flex-wrap:wrap}
-.world-camera{position:absolute;right:3.8rem;top:.72rem;z-index:3;padding:.48rem .68rem;border:1px solid #a7b3a54d;border-radius:.55rem;background:#182c29;color:#f5ead4;font-weight:650}
 .city-reticle{display:none;pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #333}
 [data-armed] .city-reticle{display:block}
 [data-hit] .city-reticle{width:12px;height:12px;border:2px solid #ffdf86;background:transparent;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px}
@@ -458,4 +457,4 @@ body[data-page="world"]{height:100svh;display:flex;flex-direction:column;margin:
 #combat-defeat strong{font:900 clamp(3.5rem,12vw,9rem)/.95 system-ui;letter-spacing:-.07em;color:#ff776c;text-shadow:0 3px 16px #260d11;margin-right:.07em}
 #combat-defeat p{margin:1rem .5rem;text-align:center;font:600 .95rem/1.4 system-ui;letter-spacing:.04em}
 .world[data-wasted] #world-canvas{filter:grayscale(.95) contrast(.84)}
-.world[data-wasted] :is(#city-pack,.world-use,.city-reticle,.combat-target,.world-chat,.world-stick,.world-names,.world-pause-toggle,.world-camera){visibility:hidden}
+.world[data-wasted] :is(#city-pack,.world-use,.city-reticle,.combat-target,.world-chat,.world-stick,.world-names,.world-pause-toggle){visibility:hidden}
