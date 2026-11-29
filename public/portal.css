@@ -309,3 +309,10 @@ body[data-page=lobby] .dashboard .activity-and-deals>.home-deals{background:none
 .leaderboard:is([data-mode=coins],[data-mode=net-worth]) td:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 @media(max-width:450px){.leaderboard-switch button>span{display:none}.leaderboard-switch button{font-size:11px}}
+.master-release-dialog{width:min(430px,calc(100% - 28px));padding:28px;text-align:center;color:#f4f1e5;background:radial-gradient(ellipse at 50% 0,#42523b,#1c2822 70%);border:1px solid #c5a76e;border-radius:18px;box-shadow:0 24px 100px #000c}
+.master-release-dialog::backdrop{background:#07100de6;backdrop-filter:blur(5px)}
+.master-release-dialog .master-release-badge{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 16px;border:1px solid #f3d89a;border-radius:50%;color:#ffe3a0;background:radial-gradient(circle at 35% 30%,#937044,#4a3925 70%);font:700 20px Georgia,serif;box-shadow:0 0 32px #f0c46b48}
+.master-release-dialog .eyebrow{color:#d8bd82;font-size:10px;letter-spacing:.18em}
+.master-release-dialog h2{margin:8px 0 10px;font:500 30px Georgia,serif}
+.master-release-dialog p:not(.eyebrow){color:#d9dfd3;line-height:1.6}
+.master-release-dialog .button{margin-top:12px;min-width:170px}

@@ -6,7 +6,7 @@ import {HomeDeals} from './home-deals.ts'
 import {initDailySpin,type Economy} from './rewards.ts'
 import {avatarArt,framedAvatar} from './cosmetic-art.ts'
 import {api,ApiError,getSession,initShell,refreshRating,renderAccount,fetchNotices,updateNoticeCount,openNotifications} from './shell.ts'
-import {noticeUrl,type Notice,type Profile} from './account-model.ts'
+import {MASTER_RELEASE_NOTICE,noticeUrl,type Notice,type Profile} from './account-model.ts'
 import {type Movement} from './model.ts'
 import {icon} from './icons.ts'
 type Game = {code:string;title:string;players:number;maxPlayers:number;protected:boolean;round:number;finished:boolean;movement?:Movement|'legacy';rated?:boolean;myTurn?:boolean}
@@ -134,7 +134,26 @@ async function lobby(){
     document.querySelector<HTMLElement>('.view-all')!.hidden=notices.length<=5
   }
   document.addEventListener('notifications-changed',()=>void loadNotices())
-  const loadNotices=async()=>{const data=await fetchNotices();notices=data.items;renderNotices()}
+  let masterReleasePopupShown=false
+  const showMasterReleasePopup=()=>{
+    const dialog=document.createElement('dialog');dialog.className='master-release-dialog';dialog.setAttribute('aria-labelledby','master-release-title')
+    const badge=document.createElement('div');badge.className='master-release-badge';badge.textContent='500'
+    const eyebrow=document.createElement('p');eyebrow.className='eyebrow';eyebrow.textContent='A NOTE FROM THE TEAM'
+    const heading=document.createElement('h2');heading.id='master-release-title';heading.textContent='We’re sorry, master.'
+    const copy=document.createElement('p');copy.textContent='You were placed in jail by mistake. We’ve released you and added 500 coins to your account. We’re sorry for the trouble.'
+    const close=document.createElement('button');close.type='button';close.className='button primary';close.textContent='Continue to home'
+    dialog.append(badge,eyebrow,heading,copy,close);document.body.append(dialog)
+    close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();close.focus()
+  }
+  const loadNotices=async()=>{
+    const data=await fetchNotices();notices=data.items;renderNotices()
+    const apology=notices.find(n=>n.code===MASTER_RELEASE_NOTICE&&!n.read)
+    if(apology&&!masterReleasePopupShown){
+      masterReleasePopupShown=true
+      try{await markRead([apology.id]);showMasterReleasePopup()}
+      catch{masterReleasePopupShown=false}
+    }
+  }
   const loadLeaderboard=async()=>{
     const request=++leaderboardRequest,mode=leaderboardMode,config=rankingModes[mode]
     const root=el('leaderboard'),summary=el('my-rating-summary')

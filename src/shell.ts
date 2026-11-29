@@ -178,7 +178,7 @@ function renderNotificationPanel(items:Notice[]){
   const row=document.createElement('button');row.type='button';row.className=`popover-notice${n.read?'':' unread'}`
   row.innerHTML=`<span class="popover-notice-icon">${icon(n.kind==='casino'?'coin':n.kind==='rating'?'chart':n.kind==='result'?'trophy':'knight')}</span><span><strong></strong><small></small><time></time></span>`
   row.querySelector('strong')!.textContent=n.title;row.querySelector('small')!.textContent=n.detail;row.querySelector('time')!.textContent=new Date(n.created).toLocaleString()
-  row.onclick=async()=>{row.disabled=true;try{const data=await api<{items:Notice[];unread:number}>('/notifications/read',{ids:[n.id]});updateNoticeCount(data.unread);location.href=noticeUrl(n)}catch{row.disabled=false;row.querySelector('small')!.textContent='Could not open this update. Try again.'}}
+  row.onclick=async()=>{row.disabled=true;try{if(n.code==='master-release-apology-20261129'){location.href=noticeUrl(n);return}const data=await api<{items:Notice[];unread:number}>('/notifications/read',{ids:[n.id]});updateNoticeCount(data.unread);location.href=noticeUrl(n)}catch{row.disabled=false;row.querySelector('small')!.textContent='Could not open this update. Try again.'}}
   list.append(row)
  }
 }
