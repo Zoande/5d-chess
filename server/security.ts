@@ -13,11 +13,10 @@ export function tokenHash(token: string): string {return createHash('sha256').up
 export function sessionToken(req: IncomingMessage): string | undefined {
   return req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName}=`))?.slice(cookieName.length+1)
 }
-export function user(unit: Pick<UnitOfWork,'session'>, req: IncomingMessage): string | undefined {
+export function user(unit: Pick<UnitOfWork,'activeSessionName'>, req: IncomingMessage): string | undefined {
   const token = sessionToken(req)
   if (!token) return undefined
-  const login = unit.session(tokenHash(token))
-  return login && login.expires > Date.now() ? login.user : undefined
+  return unit.activeSessionName(tokenHash(token), Date.now())
 }
 export function sessionCookie(req: IncomingMessage, token: string): string {
   const secure = req.headers['x-forwarded-proto'] === 'https' || (req.socket as {encrypted?: boolean}).encrypted
@@ -31,9 +30,10 @@ export class LoginLimiter {
     if (this.attempts.size > 10_000) for (const [key, value] of this.attempts) if (value.until <= Date.now()) this.attempts.delete(key)
     const key = `${req.socket.remoteAddress}:${name.toLowerCase()}`, current = this.attempts.get(key)
     if (current && current.until > Date.now() && current.count >= 10) fail(429, 'Too many login attempts. Try again later')
-    return {key, current}
+    return key
   }
-  failed(key: string, current?: FailedLogin): void {
+  failed(key: string): void {
+    const current = this.attempts.get(key)
     const count = current && current.until > Date.now() ? current.count+1 : 1
     this.attempts.set(key, {count, until: Date.now()+15*60_000})
   }

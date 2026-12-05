@@ -8,11 +8,12 @@
   },
   "scripts": {
     "build": "npm run world:build && tsc --noEmit && node scripts/build.mjs",
+    "build:frontend": "npm run world:build && tsc -p tsconfig.frontend.json && node scripts/build.mjs --frontend-only",
     "test": "npm run build && node --test tests/*.test.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "preview": "node scripts/serve.mjs",
     "test:browser": "npm run build && node --test tests/*.spec.mjs",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run build:frontend && wrangler deploy",
     "server": "node dist/server.mjs",
     "dev:server": "npm run build && node dist/server.mjs",
     "data:check": "node dist/storage-admin.mjs check",

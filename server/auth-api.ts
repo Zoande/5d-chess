@@ -1,40 +1,48 @@
-import {randomBytes} from 'node:crypto'
+import {RegistrationError} from '@elitedevs-org/auth'
+import {PasswordWorkLimitError} from '@elitedevs-org/auth/node'
 import type {IncomingMessage} from 'node:http'
-import type {UnitOfWork} from './storage.ts'
+import type {ChessStore, UnitOfWork} from './storage.ts'
 import type {Reply} from './model.ts'
-import {ensureAccount, profile} from './accounts.ts'
+import {profile} from './accounts.ts'
+import {createChessAuth, reservedUsername} from './eliteauth.ts'
 import {string, passwordValue, fail} from './http.ts'
-import {user, hash, verify, tokenHash, sessionToken, sessionCookie, clearSessionCookie, type LoginLimiter} from './security.ts'
+import {user, sessionToken, sessionCookie, clearSessionCookie, type LoginLimiter} from './security.ts'
 
-export function authApi(unit: UnitOfWork, req: IncomingMessage, path: string, data: Record<string, unknown>, limiter: LoginLimiter): Reply | undefined {
-  const method = req.method || 'GET'
-  if (path === '/api/me' && method === 'GET') {
-    const name = user(unit, req)
-    return {status: 200, value: {user: name ?? null, profile: name ? profile(unit.users.get(name)!) : null}}
-  }
-  if (path === '/api/signup' && method === 'POST') {
-    const name = string(data.username, 'username', 32), password = passwordValue(data.password)!
-    if (/^Inmate (?:0[1-9]|[1-4][0-9]|50)$/i.test(name)||name.toLowerCase().startsWith('@economy:')||/[\u0000-\u001f\u007f]/.test(name)) fail(400, 'Invalid username')
-    if (password !== data.confirm) fail(400, 'Passwords do not match')
-    if (unit.findAccount(name)) fail(409, 'Username already taken')
-    const salt = randomBytes(16).toString('hex'), token = randomBytes(32).toString('hex')
-    unit.users.add(name, ensureAccount({name, salt, hash: hash(password, salt)}))
-    unit.putSession(tokenHash(token), {user: name, expires: Date.now()+30*86400_000})
-    return {status: 201, value: {user: name}, headers: {'set-cookie': sessionCookie(req, token)}}
-  }
-  if (path === '/api/login' && method === 'POST') {
-    const name = string(data.username, 'username', 32), password = passwordValue(data.password)!
-    const limit = limiter.check(req, name), account = unit.findAccount(name)
-    if (!account) {limiter.failed(limit.key, limit.current); fail(404, 'Account not found')}
-    if (!verify(password, account.salt, account.hash)) {limiter.failed(limit.key, limit.current); fail(401, 'Incorrect password')}
-    limiter.succeeded(limit.key)
-    const token = randomBytes(32).toString('hex')
-    unit.putSession(tokenHash(token), {user: account.name, expires: Date.now()+30*86400_000})
-    return {status: 200, value: {user: account.name}, headers: {'set-cookie': sessionCookie(req, token)}}
-  }
-  if (path === '/api/logout' && method === 'POST') {
-    const token = sessionToken(req)
-    if (token) unit.deleteSession(tokenHash(token))
-    return {status: 200, value: {ok: true}, headers: {'set-cookie': clearSessionCookie}}
+export function currentUser(unit: UnitOfWork, req: IncomingMessage): Reply {
+  const name = user(unit, req)
+  return {status:200, value:{user:name ?? null, profile:name ? profile(unit.users.get(name)!) : null}}
+}
+
+export async function authApi(store: ChessStore, req: IncomingMessage, path: string, data: Record<string, unknown>, limiter: LoginLimiter, beforeWrite: () => void): Promise<Reply> {
+  const auth = createChessAuth(store, beforeWrite)
+  try {
+    if (path === '/api/logout') {
+      const token = sessionToken(req)
+      if (token) await auth.logout(token)
+      return {status:200, value:{ok:true}, headers:{'set-cookie':clearSessionCookie}}
+    }
+    const username = string(data.username, 'username', 32), password = passwordValue(data.password)!
+    if (path === '/api/signup') {
+      if (reservedUsername(username)) fail(400, 'Invalid username')
+      if (password !== data.confirm) fail(400, 'Passwords do not match')
+      if (store.accountName(username)) fail(409, 'Username already taken')
+      const result = await auth.register({username, password})
+      return {status:201, value:{user:result.account.username}, headers:{'set-cookie':sessionCookie(req, result.token)}}
+    }
+
+    const key = limiter.check(req, username)
+    const existed = !!store.accountName(username)
+    const result = await auth.login({username, password})
+    if (!result) {
+      limiter.failed(key)
+      if (!existed) fail(404, 'Account not found')
+      fail(401, 'Incorrect password')
+    }
+    limiter.succeeded(key)
+    return {status:200, value:{user:result.account.username}, headers:{'set-cookie':sessionCookie(req, result.token)}}
+  } catch (error) {
+    if (error instanceof PasswordWorkLimitError) fail(503, 'Authentication is busy. Try again later.')
+    if (error instanceof RegistrationError && error.code === 'username_taken') fail(409, 'Username already taken')
+    throw error
   }
 }

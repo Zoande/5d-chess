@@ -13,7 +13,7 @@ import {createServer,type IncomingMessage,type ServerResponse} from 'node:http'
 import type {ChessStore} from './storage.ts'
 import {body, checkOrigin, fail, json} from './http.ts'
 import {LoginLimiter, user} from './security.ts'
-import {authApi} from './auth-api.ts'
+import {authApi,currentUser} from './auth-api.ts'
 import {playerProfileApi} from './player-profile.ts'
 import {accountApi} from './account-api.ts'
 import {economyApi} from './economy-api.ts'
@@ -166,14 +166,21 @@ export function createApplication(store: ChessStore, updateFlag = store.path ===
           if(action!=='presence')logUsage(200)
           return
         }
+        if(method==='POST'&&['/api/signup','/api/login','/api/logout'].includes(path)){
+          const reply=await authApi(store,req,path,data,limiter,()=>authorize(false))
+          if(name&&path==='/api/logout')city.disconnect(name)
+          const named=(reply.value as {user?:unknown}).user
+          actor=typeof named==='string'?named:name
+          json(res,reply.status,project(reply.value),reply.headers);logUsage(reply.status)
+          ai.kick()
+          return
+        }
         const reply = store.transaction(unit => {
           const {booking}=authorize(false)
           unit.usageTrace(req.headers['x-client-trace'],req.headers['x-ui-action'])
           actor=user(unit,req)
           if(booking&&path==='/api/me'&&method==='GET')return {status:200,value:{user:booking.name,profile:profile(unit.users.get(booking.user)!),custody:custodyView(booking)},headers:undefined}
-          if(name&&path==='/api/logout')city.disconnect(name)
-          const auth = authApi(unit,req,path,data,limiter)
-          if (auth){const named=(auth.value as {user?:unknown}).user;if(typeof named==='string')actor=named;return auth}
+          if(path==='/api/me'&&method==='GET')return currentUser(unit,req)
           const me = user(unit,req) ?? fail(401,'Log in first')
           const account = ensureAccount(unit.users.get(me) ?? fail(401,'Log in first'));actor=me;beforeUsage={coins:account.wallet?.coins,elo:account.rating?.value}
           if(method==='POST'&&['/api/stocks/trade','/api/stocks/market','/api/stocks/order'].includes(path)){
