@@ -39,11 +39,6 @@ await build({entryPoints:{world:'src/world/entry.ts',bank:'src/bank-client.ts',c
 await build({entryPoints:['src/stocks.ts'],bundle:true,minify:true,format:'esm',target:['es2022'],outfile:'dist/chess/stocks.js',legalComments:'none'})
 await build({entryPoints:['src/profile.ts'],bundle:true,minify:true,format:'esm',target:['es2022'],outfile:'dist/chess/profile.js',legalComments:'none'})
 await build({entryPoints:['src/leaderboard.ts'],bundle:true,minify:true,format:'esm',target:['es2022'],outfile:'dist/chess/leaderboard.js',legalComments:'none'})
-await build({entryPoints: ['server/index.ts'], bundle: true, platform: 'node', format: 'esm',
-  banner:{js:"import {createRequire as createNodeRequire} from 'node:module';const require=createNodeRequire(import.meta.url);"},target: ['node24'], outfile: 'dist/server.mjs', legalComments: 'none'})
-await build({entryPoints:['server/ai-worker.ts'],bundle:true,platform:'node',format:'esm',target:['node24'],outfile:'dist/ai-worker.mjs',legalComments:'none'})
-await build({entryPoints: ['server/storage-admin.ts'], bundle: true, platform: 'node', format: 'esm',
-  target: ['node24'], outfile: 'dist/storage-admin.mjs', legalComments: 'none'})
 
 // Bundle the same public files as a module for path-scoped Cloudflare Worker deployment.
 const types = {'world.html':'text/html; charset=utf-8','world.js':'text/javascript; charset=utf-8','world.css':'text/css; charset=utf-8','bank.html':'text/html; charset=utf-8','bank.js':'text/javascript; charset=utf-8','bank.css':'text/css; charset=utf-8','stocks.html':'text/html; charset=utf-8','stocks.js':'text/javascript; charset=utf-8','stocks.css':'text/css; charset=utf-8','match.css':'text/css; charset=utf-8','puzzles.html':'text/html; charset=utf-8','puzzles.css':'text/css; charset=utf-8','puzzles.js':'text/javascript; charset=utf-8','profile.html':'text/html; charset=utf-8','profile.js':'text/javascript; charset=utf-8','profile.css':'text/css; charset=utf-8','leaderboard.html':'text/html; charset=utf-8','leaderboard.js':'text/javascript; charset=utf-8','roulette.css':'text/css; charset=utf-8','roulette-hall.css':'text/css; charset=utf-8','roulette-hall.js':'text/javascript; charset=utf-8','roulette.html':'text/html; charset=utf-8','dice.html':'text/html; charset=utf-8','casino.js':'text/javascript; charset=utf-8','casino.css':'text/css; charset=utf-8','index.html': 'text/html; charset=utf-8', 'login.html': 'text/html; charset=utf-8',
@@ -92,3 +87,12 @@ for(const root of ['dist','.cloudflare/static']){
 }
 const cacheRules=Object.values(manifest.sections).map(s=>'/'+mapDir+'/'+s.file+'\n  Cache-Control: public, max-age=31536000, immutable')
 await writeFile('.cloudflare/static/_headers',['/'+mapDir+'/manifest.json\n  Cache-Control: no-cache',...cacheRules].join('\n')+'\n')
+
+if (!process.argv.includes('--frontend-only')) {
+  await build({entryPoints: ['server/index.ts'], bundle: true, platform: 'node', format: 'esm',
+    external:['@elitedevs-org/auth','@elitedevs-org/auth/*'],
+    banner:{js:"import {createRequire as createNodeRequire} from 'node:module';const require=createNodeRequire(import.meta.url);"},target: ['node24'], outfile: 'dist/server.mjs', legalComments: 'none'})
+  await build({entryPoints:['server/ai-worker.ts'],bundle:true,platform:'node',format:'esm',target:['node24'],outfile:'dist/ai-worker.mjs',legalComments:'none'})
+  await build({entryPoints: ['server/storage-admin.ts'], bundle: true, platform: 'node', format: 'esm',
+    target: ['node24'], outfile: 'dist/storage-admin.mjs', legalComments: 'none'})
+}

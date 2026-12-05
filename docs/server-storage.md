@@ -35,7 +35,7 @@ the multi-version campaign orchestrator used by Stellarfronts.
 
 - `index.ts`: process bootstrap and graceful SIGINT/SIGTERM drain.
 - `application.ts`, `http.ts`, `static.ts`: request boundaries, validation and responses.
-- `auth-api.ts`, `security.ts`: credentials, cookies, sessions and login throttling.
+- `auth-api.ts`, `eliteauth.ts`, `security.ts`: shared account authentication through the Chess unit of work, existing cookie handling and game-side session reads. See [EliteAuth migration and rollback](eliteauth-local.md).
 - `account-api.ts`: profiles, preferences, notifications and leaderboard.
 - `economy-api.ts`, `economy.ts`: purchases, equipment and market operations.
 - `game-api.ts`, `accounts.ts`: games, rules validation and settlement.
@@ -93,11 +93,13 @@ To recover the new server, stop it, preserve its current database and sidecars,
 restore a verified backup as `DATA_DIR/chess.sqlite` with private permissions,
 remove the **stopped old database's** WAL/SHM sidecars, check and restart.
 
-To downgrade to the old JSON server **after new writes**, stop the new server and
-export its current database first. Use that compatibility export as the old
-server's `multiplayer.json`. Restarting old code against the frozen pre-migration
-JSON would lose later purchases and moves. A code rollback must preserve data
-written after the migration.
+Before downgrading to the old JSON server, verify that it can read the current
+credential format and enforce current account state. A JSON export after new
+EliteAuth credential or revocation writes does not provide that compatibility.
+See [EliteAuth rollback](eliteauth-local.md#backup-and-rollback) for when a
+compatible reader or forward fix is required. When the old reader is compatible,
+stop the server and export the current database before switching. The frozen
+pre-migration JSON omits later purchases and moves.
 
 `GET /api/health` provides a small unauthenticated readiness probe with the storage
 schema; it does not expose accounts, credentials or game data.

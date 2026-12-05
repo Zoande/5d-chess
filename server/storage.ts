@@ -82,6 +82,7 @@ export class UnitOfWork {
   }
   metadata<T>(key:string):T|undefined {return this.store.metadataValue(key) as T|undefined}
   putMetadata(key:string,value:unknown):void {this.store.putMetadata(key,value)}
+  activeSessionName(hash: string, at: number): string | undefined {return this.store.activeSessionName(hash, at)}
   session(hash: string): Login | undefined {return this.store.session(hash)}
   putSession(hash: string, login: Login): void {this.store.putSession(hash, login)}
   deleteSession(hash: string): void {this.store.deleteSession(hash)}
@@ -268,6 +269,30 @@ export class ChessStore {
   session(hash: string): Login | undefined {const row = this.statement('SELECT payload FROM sessions WHERE token_hash=?').get(hash) as Row | undefined; return row ? JSON.parse(row.payload) : undefined}
   putSession(hash: string, login: Login): void {this.requireWriter(); this.statement('INSERT INTO sessions(token_hash,account_name,expires,payload) VALUES(?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET account_name=excluded.account_name,expires=excluded.expires,payload=excluded.payload').run(hash, login.user, login.expires, JSON.stringify(login))}
   deleteSession(hash: string): void {this.requireWriter(); this.statement('DELETE FROM sessions WHERE token_hash=?').run(hash)}
+  activeSessionName(hash: string, at: number): string | undefined {
+    return (this.statement(`SELECT a.name FROM sessions s JOIN accounts a ON a.name=s.account_name
+      WHERE s.token_hash=? AND s.expires>?
+      AND COALESCE(json_extract(s.payload,'$.absoluteExpiresAt'),s.expires)>?
+      AND COALESCE(json_extract(s.payload,'$.accountVersion'),1)=COALESCE(json_extract(a.payload,'$.authVersion'),1)
+      AND COALESCE(json_extract(a.payload,'$.disabled'),0)=0`).get(hash,at,at) as {name:string}|undefined)?.name
+  }
+  insertAuthSession(hash: string, login: Login): void {
+    this.requireWriter()
+    this.statement('INSERT INTO sessions(token_hash,account_name,expires,payload) VALUES(?,?,?,?)')
+      .run(hash,login.user,login.expires,JSON.stringify(login))
+  }
+  accountSessions(name: string, at: number): {hash:string; login:Login}[] {
+    const rows = this.statement('SELECT token_hash,payload FROM sessions WHERE account_name=? AND expires>?').all(name,at) as {token_hash:string;payload:string}[]
+    return rows.map(row=>({hash:row.token_hash,login:JSON.parse(row.payload) as Login}))
+  }
+  deleteAccountSessions(name: string): void {
+    this.requireWriter()
+    this.statement('DELETE FROM sessions WHERE account_name=?').run(name)
+  }
+  cleanupAuthSessions(before: number): number {
+    this.requireWriter()
+    return Number(this.statement('DELETE FROM sessions WHERE expires<=?').run(before).changes)
+  }
   roomJson(code: string): string | undefined {return (this.statement('SELECT payload FROM rooms WHERE code=?').get(code) as Row | undefined)?.payload}
   writeRoom(room: Room, json: string): void {
     this.requireWriter()

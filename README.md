@@ -26,6 +26,8 @@ See [RULES.md](RULES.md) for complete movement and conflict rules. The [Meridian
 
 ## Checks
 
+Install the [local pilot backend package](docs/eliteauth-local.md) before running the Node build or tests.
+
 ```sh
 npm test
 npm run build
@@ -37,7 +39,7 @@ Set `CHROMIUM_EXECUTABLE` to use an existing Chromium for the browser tests. The
 
 ## Deploy under /chess/
 
-`npm run build` produces the site at `dist/chess/` and a small static-only Cloudflare Worker at `.cloudflare/worker.mjs`. Every page asset uses the `/chess/` base path. The site has no external runtime dependencies.
+`npm run build:frontend` produces the site at `dist/chess/` and a small static-only Cloudflare Worker at `.cloudflare/worker.mjs`. Every page asset uses the `/chess/` base path. The site has no external runtime dependencies.
 
 **Existing static host.** Copy the generated `dist/chess/` folder into the existing website’s deployment output and publish that output as usual. Keep the existing host’s directory index handling enabled for `/chess/`.
 
