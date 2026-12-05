@@ -22,14 +22,18 @@ management endpoints in this pilot.
 ## Separate builds
 
 `npm ci && npm run build:frontend` builds the static Worker and public assets.
-It uses the public lockfile. The local `deploy` script selects that build;
-the Wrangler configuration and deployment service settings are unchanged.
+Use that command to compile the static preview with the public lockfile.
+The `deploy` script runs the same frontend build before calling Wrangler.
 
 This migration checkpoint was verified with a privately supplied test archive
 for the proposed `@elitedevs-org/auth@0.1.0`. That version has not been
-published. A clean public install builds the frontend. Backend builds and
-auth smoke checks require the verified archive in an isolated private
-install. The final registry pin and integrity will be added after release.
+published. Prepare the verified archive in an isolated private install,
+then run `npm run build` before starting the Pi backend with
+`npm run server`. The combined build produces the Node server and matching
+frontend assets from the same revision. Use separate checkouts for the
+static preview and Node release because the frontend build recreates
+`dist` and removes any previously built Node bundles. The final registry
+pin and integrity will be added after release.
 
 ## Backup and rollback
 
