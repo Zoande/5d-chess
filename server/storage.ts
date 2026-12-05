@@ -399,7 +399,8 @@ export class ChessStore {
         if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok' || copy.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Backup integrity check failed')
       } finally {copy.close()}
       chmodSync(destination, 0o600)
-      const fd = openSync(destination, 'r'); try {fsyncSync(fd)} finally {closeSync(fd)}
+      // Windows requires a writable file handle to flush the backup.
+      const fd = openSync(destination, 'r+'); try {fsyncSync(fd)} finally {closeSync(fd)}
       syncDirectory(dirname(resolve(destination)))
     } catch (error) {unlinkSync(destination); throw error}
   }
