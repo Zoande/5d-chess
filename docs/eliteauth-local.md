@@ -26,14 +26,16 @@ Use that command to compile the static preview with the public lockfile.
 The `deploy` script runs the same frontend build before calling Wrangler.
 
 This migration checkpoint was verified with a privately supplied test archive
-for the proposed `@elitedevs-org/auth@0.1.0`. That version has not been
-published. Prepare the verified archive in an isolated private install,
+for the proposed `@elitedevs-org/auth@0.1.0`. Registry read-back is pending. Prepare the verified archive in an isolated private install,
 then run `npm run build` before starting the Pi backend with
 `npm run server`. The combined build produces the Node server and matching
 frontend assets from the same revision. Use separate checkouts for the
 static preview and Node release because the frontend build recreates
 `dist` and removes any previously built Node bundles. The final registry
 pin and integrity will be added after release.
+
+Follow the [private backend install guide](private-backend-install.md)
+for the separate npm lock, install, and runtime link.
 
 ## Backup and rollback
 
